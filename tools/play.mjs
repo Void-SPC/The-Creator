@@ -1,41 +1,44 @@
-// Drives the real UI: menu, story, mouse and keyboard, then touch. Fails loudly if anything does not respond.
+// Drives the real UI like a player: menus, shop, battle controls, result. Fails loudly if anything does not respond.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [out, mode, url = 'http://localhost:5173/'] = process.argv.slice(2), touch = mode !== 'desk';
-const size = { desk: [1000, 600], land: [844, 390], port: [390, 844] }[mode];
+const [out, mode, url = 'http://localhost:5173/'] = process.argv.slice(2), touch = mode !== 'desk', port = mode === 'port';
+const [W, H] = { desk: [1000, 600], land: [844, 390], port: [390, 844] }[mode];
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const ctx = await b.newContext({ deviceScaleFactor: 1, viewport: { width: size[0], height: size[1] }, hasTouch: touch, isMobile: touch }), p = await ctx.newPage(); let bad = 0;
-// Software rendering is slow, so play on the fast graphics preset.
-await p.addInitScript(() => localStorage.setItem('dust-and-powder-1', JSON.stringify({ quality: 'low' })));
+const ctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: touch, isMobile: touch, locale: 'en-US' }), p = await ctx.newPage(); let bad = 0;
+await p.addInitScript(() => { if (!localStorage.getItem('dust-and-powder-2')) localStorage.setItem('dust-and-powder-2', JSON.stringify({ v: 2, quality: 'low' })); Element.prototype.requestFullscreen = () => Promise.reject(); });
 p.on('console', (m) => { if (m.type() === 'error') { bad++; console.log('ERR', m.text()); } }); p.on('pageerror', (e) => { bad++; console.log('PAGE', e.stack); });
-await p.goto(url); await p.waitForFunction('window.ready', null, { timeout: 90000 }); 
+await p.goto(url); await p.waitForFunction('window.ready', null, { timeout: 90000 });
 // No GPU here: draw only the frames we photograph, so the game itself runs at full speed.
-await p.evaluate(() => { const r = dbg.renderer, real = r.render.bind(r); window.draw = false; r.render = (s, c) => { if (window.draw) real(s, c); }; });
-const shot = async (n) => { await p.evaluate(() => { window.draw = true; }); await p.waitForTimeout(900); await p.screenshot({ path: out + n }); await p.evaluate(() => { window.draw = false; }); };
-await shot('menu.png');
-const ok = (n, v) => { if (!v) bad++; console.log(mode, v ? 'ok  ' : 'FAIL', n); };
-ok('no sideways overflow', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-await p.click('#open-story'); await shot('story.png'); await p.click('[data-close]');
-await p.click('#map-next'); await p.click('#play'); await p.waitForFunction('dbg.battle?.ready', null, { timeout: 60000 }); await p.waitForTimeout(500);
-const st = () => p.evaluate(() => { const m = dbg.battle.me; return { x: m.x, z: m.z, ammo: m.ammo, charge: m.charge, shots: dbg.battle.world.shots.length, t: dbg.battle.world.time }; });
-await p.evaluate(() => { window.draw = true; }); await p.waitForTimeout(900); console.log(mode, 'scene', await p.evaluate(() => { const i = dbg.renderer.info.render; return `${i.calls} draw calls, ${i.triangles} triangles`; })); await p.evaluate(() => { window.draw = false; });
+await p.evaluate(() => { const r = dbg.renderer, real = r.render.bind(r); window.draw = false; r.render = (s, c) => { if (window.draw) real(s, c); else { c.updateMatrixWorld(); } }; });
+const shot = async (n) => { await p.evaluate(() => { window.draw = true; }); await p.waitForTimeout(700); await p.screenshot({ path: out + n }); await p.evaluate(() => { window.draw = false; }); };
+const ok = (n, v) => { if (!v) bad++; console.log(mode, v ? 'ok  ' : 'FAIL', n); }, tap = (s) => (touch ? p.tap(s, { timeout: 5000 }) : p.click(s, { timeout: 5000 })), sv = (f) => p.evaluate(`dbg.save.${f}`);
 const until = (f) => p.waitForFunction(f, null, { timeout: 9000 }).then(() => true, () => false);
-await p.evaluate(() => { dbg.battle.bots.length = 0; });
-const a = await st();
+// Menus.
+await tap('[data-go=shop]'); const c0 = await p.evaluate('dbg.save.coins + dbg.save.points'); await tap('[data-do="buy:day-gift"]'); ok('daily gift pays', (await p.evaluate('dbg.save.coins + dbg.save.points')) > c0); await tap('#pop [data-do=close]');
+await tap('header [data-go=home]'); await tap('[data-do=soon]'); ok('friends say soon', await until("document.querySelector('#toast.on')?.textContent.includes('soon')"));
+await tap('[data-do=menu]'); await tap('[data-go=langs]'); await tap('[data-do="lang:ru"]'); ok('language switches', (await p.textContent('.playb').catch(() => '')) === 'ИГРАТЬ' || (await sv('lang')) === 'ru'); await p.evaluate("dbg.ui.acts.lang('en'); dbg.ui.go('home')");
+{ const x = port ? W * 0.45 : W * 0.5, y = port ? H * 0.5 : H * 0.45; await (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)); } ok('tapping the hero opens their page', await until("dbg.ui.at === 'fighter'")); await p.evaluate("dbg.ui.go('home')");
+await tap('[data-go^=fighters]'); await tap('[data-go="fighter:barney"]'); await tap('[data-do=select]'); ok('fighter selected', (await sv('hero')) === 'barney'); await p.evaluate("dbg.save.hero = 'marta'; dbg.ui.draw()");
+await tap('[data-go=modes]'); await tap('[data-do="mode:knock"]'); ok('mode selected', (await sv('mode')) === 'knock'); await p.evaluate("dbg.save.mode = 'gold'; dbg.ui.draw()");
+// First battle shows the controls once.
+await tap('[data-do=play]'); await tap('[data-do=fight]'); await p.waitForFunction('dbg.battle?.ready', null, { timeout: 60000 }); await p.waitForTimeout(400); await p.evaluate(() => { dbg.battle.bots.length = 0; });
+ok('no menu over the battle', await p.evaluate(() => document.getElementById('ui').hidden && document.getElementById('leave').hidden));
+const st = () => p.evaluate(() => { const m = dbg.battle.me; return { x: m.x, z: m.z }; }), a = await st();
 if (!touch) {
-  await p.keyboard.down('KeyW'); await p.waitForTimeout(1500); await p.keyboard.up('KeyW'); ok('W moves up', (await st()).z < a.z - 0.4);
+  await p.keyboard.down('KeyW'); await p.waitForTimeout(1300); await p.keyboard.up('KeyW'); ok('W moves up', (await st()).z < a.z - 0.4);
   await p.mouse.move(700, 200); await p.mouse.down(); ok('click fires', await until('dbg.battle.me.ammo < 2.5')); await p.mouse.up();
   await p.evaluate(() => { dbg.battle.me.charge = 1; }); await p.keyboard.down('Space'); await p.waitForTimeout(300); await p.keyboard.up('Space'); ok('Space casts super', await until('dbg.battle.me.charge < 1'));
-  await p.keyboard.press('Escape'); await p.waitForTimeout(200); const t0 = (await st()).t; await p.waitForTimeout(500); ok('Esc pauses', (await st()).t === t0); await p.click('#resume'); ok('resume works', await until(`dbg.battle.world.time > ${t0}`));
 } else {
-  const c = await ctx.newCDPSession(p), T = (type, pts) => c.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) });
-  const [W, H] = size, L = [W * 0.2, H * 0.75], R = [W * 0.6, H * 0.6];
-  await T('touchStart', [[...L, 1]]); await T('touchMove', [[L[0], L[1] - 60, 1]]); await p.waitForTimeout(1500); ok('left stick moves', (await st()).z < a.z - 0.4);
+  const cdp = await ctx.newCDPSession(p), LW = port ? H : W, LH = port ? W : H;
+  // Points are given on the wide game screen and turned when the phone is upright.
+  const T = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => (port ? { x: W - y, y: x, id } : { x, y, id })) });
+  const L = [LW * 0.2, LH * 0.7], R = [LW * 0.72, LH * 0.5];
+  await T('touchStart', [[...L, 1]]); await T('touchMove', [[L[0], L[1] - 60, 1]]); await p.waitForTimeout(1300); ok('left stick moves up', (await st()).z < a.z - 0.4);
   await T('touchStart', [[L[0], L[1] - 60, 1], [...R, 2]]); await T('touchMove', [[L[0], L[1] - 60, 1], [R[0] + 40, R[1] - 40, 2]]); await shot('fight.png');
-  // CDP only ends all touches at once, which lifts the aiming finger too.
   await T('touchEnd', []); ok('right stick fires on release', await until('dbg.battle.me.ammo < 2.5'));
   await p.evaluate(() => { dbg.battle.me.charge = 1; }); const s = await p.locator('.stick.super').boundingBox(); await p.touchscreen.tap(s.x + s.width / 2, s.y + s.height / 2); ok('super button casts', await until('dbg.battle.me.charge < 1'));
 }
-await p.evaluate(() => { const w = dbg.battle.world; w.units[0].gold = 11; w.hold = { team: 0, left: 0.5 }; }); await p.waitForSelector('#again', { timeout: 40000 }); await shot('end.png');
-ok('glory awarded', (await p.evaluate(() => dbg.save.glory)) === 10); await p.click('#home'); await p.waitForTimeout(500); ok('back to menu', await p.isVisible('#play'));
+await p.evaluate(() => { const w = dbg.battle.world; w.units[0].gold = 11; w.hold = { team: 0, left: 0.5 }; }); ok('result opens', await p.waitForSelector('.end', { timeout: 20000 }).then(() => true, () => false)); await shot('end.png');
+ok('ingots awarded', (await sv('heroes.marta.ingots')) === 8); await tap('.end [data-go=home]'); ok('back home', await p.isVisible('.playb'));
+await p.reload(); await p.waitForFunction('window.ready', null, { timeout: 90000 }); ok('progress survives reload', (await sv('heroes.marta.ingots')) === 8);
 await b.close(); process.exit(bad ? 1 : 0);

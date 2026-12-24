@@ -1,63 +1,31 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Пыль и порох</title>
-<meta name="claude:search" content="Мультяшный 3D-шутер на арене в духе Дикого Запада, играется в браузере. Две банды по три бойца собирают самородки из шахты и удерживают десять до конца отсчёта. Восемь бойцов с историями: шериф, шулер, бизон, сова, ходячая бомба, сейф, бутылка эликсира и паровой робот. Похоже на Brawl Stars, арена-шутер, brawler, вестерн.">
+<title>Dust &amp; Powder</title>
+<meta name="claude:search" content="Dust and Powder, Пыль и порох: a cartoon 3D Wild West arena shooter for phone and PC in the browser. Eight fighters, four modes (Gold Rush, Showdown, Safe Heist, Last Gun), outfits, quests, shop, pass, seven languages. Мультяшный вестерн, арена-шутер, brawler.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#2b1226">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1d1033">
 </head>
 <body>
-<canvas id="gl"></canvas>
-<canvas id="over"></canvas>
-
-<main id="menu" class="screen" hidden>
-  <header>
-    <h1>Пыль <span>и</span> порох</h1>
-    <div class="purse">
-      <span class="pill glory" title="Слава"><i class="ic star"></i><b id="glory">0</b></span>
-      <span class="pill coins" title="Монеты"><i class="ic coin"></i><b id="coins">0</b></span>
-      <button class="round" id="open-settings" aria-label="Настройки"><svg viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
-    </div>
-  </header>
-  <section id="who">
-    <p class="nature" id="nature"></p>
-    <h2 id="name"></h2>
-    <p class="quote" id="quote"></p>
-    <dl class="moves" id="moves"></dl>
-    <div class="row">
-      <button class="btn teal" id="open-story">История</button>
-      <button class="btn plum" id="upgrade"></button>
-    </div>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <canvas id="over"></canvas>
+  <main id="ui"></main>
+  <section id="hud" dir="ltr" hidden>
+    <div id="score"></div>
+    <div id="note"></div>
+    <div id="final"></div>
+    <button id="leave" class="btn red" hidden></button>
+    <div class="stick" data-stick="move"><span></span></div>
+    <div class="stick" data-stick="aim"><span></span></div>
+    <div class="stick super" data-stick="super"><span></span></div>
   </section>
-  <section id="where">
-    <button id="map-prev" class="round" aria-label="Предыдущая карта"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="map"><canvas id="mini" width="210" height="310"></canvas><div><b>Золотая лихорадка</b><strong id="map-name"></strong><span id="map-blurb"></span></div></div>
-    <button id="map-next" class="round" aria-label="Следующая карта"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-  </section>
-  <nav id="roster" aria-label="Бойцы"></nav>
-  <div id="go"><button class="btn plum" id="train">Полигон</button><button class="btn gold big" id="play">В бой!</button></div>
-</main>
-
-<section id="hud" class="screen" hidden>
-  <div id="score">
-    <div class="side ally"><i class="ic nug"></i><b id="s0">0</b><u><em id="g0"></em></u></div>
-    <div id="clock">3:30</div>
-    <div class="side foe"><u><em id="g1"></em></u><b id="s1">0</b><i class="ic nug"></i></div>
-  </div>
-  <button class="round" id="pause" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
-  <div id="feed"></div>
-  <div id="banner"></div>
-  <div id="count"></div>
-  <div id="down" hidden><span>Вернётесь через</span><b></b></div>
-  <div id="hint" hidden></div>
-  <div class="stick" data-stick="move"><span></span></div>
-  <div class="stick" data-stick="aim"><span></span></div>
-  <div class="stick super" data-stick="super"><span><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.7-5.4 4.8 1.6 7L12 17.4 5.8 21l1.6-7L2 9.300l7.100-.7z"/></svg></span><small>Пробел</small></div>
-</section>
-
-<section id="modal" class="screen" hidden><div class="card" role="dialog" aria-modal="true"></div></section>
-<section id="loading" class="screen"><h1>Пыль <span>и</span> порох</h1><div class="bar"><em></em></div><p id="load-text">Лепим бойцов…</p></section>
+  <div id="pop"></div>
+  <div id="toast" role="status"></div>
+  <section id="loading"><h1 id="load-title">Dust &amp; Powder</h1><div id="load-teams"></div><div class="bar"><em></em></div><p id="load-text"></p></section>
+</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

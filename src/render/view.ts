@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { BRAWLERS } from '../sim/brawlers.ts';
 import { MAP_H, MAP_W, blocksShot } from '../sim/maps.ts';
 import { AMMO, World, type Ev, type LobKind, type Shot, type Unit } from '../sim/world.ts';
-import { CELL, brawlerGeometry, propGeometry } from '../models/library.ts';
+import { brawlerGeometry, propGeometry } from '../models/library.ts';
+import { screen } from '../screen.ts';
 import { Arena } from './arena.ts';
+import { powder, safe } from './blocks.ts';
 import { Character } from './character.ts';
 import { Fx, GLOW, PUFF, RING, STAR } from './fx.ts';
 import { skyEnv, toonMaterial } from './material.ts';
@@ -36,11 +38,11 @@ export class BattleView {
   private readonly world: World;
   private readonly r: THREE.WebGLRenderer;
   private readonly over: CanvasRenderingContext2D;
-  private readonly hq: boolean;
+  private readonly cell: number;
 
-  constructor(r: THREE.WebGLRenderer, over: CanvasRenderingContext2D, world: World, me: number, hq: boolean) {
-    this.r = r; this.over = over; this.world = world; this.me = me; this.hq = hq;
-    this.arena = new Arena(world.cfg.map, world.tiles, hq);
+  constructor(r: THREE.WebGLRenderer, over: CanvasRenderingContext2D, world: World, me: number, hq: boolean, cell: number) {
+    this.r = r; this.over = over; this.world = world; this.me = me; this.cell = cell;
+    this.arena = new Arena(world.cfg.map, world.tiles, hq, world.loot);
     const m = this.arena.mood;
     this.scene.background = new THREE.Color(m.sky);
     this.scene.fog = new THREE.Fog(m.sky, 26, 62);
@@ -74,8 +76,8 @@ export class BattleView {
     let done = 0; const total = this.world.units.length + props.length + 1, tick = <T,>(v: T) => { progress(++done / total); return v; };
     const jobs = props.map(async (p) => { const g = tick(await propGeometry(p)); this.make[p] = () => { const m = new THREE.Mesh(g, this.mat); m.castShadow = true; return m; }; });
     const bubble = new THREE.SphereGeometry(1, 32, 20), ring = new THREE.RingGeometry(0.4, 0.5, 48).rotateX(-Math.PI / 2);
-    const actors = this.world.units.map(async (u) => {
-      const c = new Character(u.brawler, await brawlerGeometry(u.brawler, this.hq ? CELL.battle : CELL.battleLite)); tick(0);
+    const actors = this.world.units.map(async (u, i) => {
+      const c = new Character(u.brawler, await brawlerGeometry(u.brawler, this.cell), this.world.cfg.seats[i].skin ?? 0); tick(0); c.fade(1);
       const color = u.id === this.me ? TEAM_COLORS.me : u.team === this.myTeam ? TEAM_COLORS.ally : TEAM_COLORS.foe;
       c.mat.u.uRim.value.set(color).multiplyScalar(0.75); c.snap(u.face); c.root.scale.multiplyScalar(1.14);
       const rg = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false })); rg.position.y = 0.035; rg.renderOrder = 2;
@@ -83,6 +85,8 @@ export class BattleView {
       this.scene.add(c.root, rg, bb);
       this.actors.set(u.id, { c, ring: rg, bubble: bb, seen: 1, dust: 0, x: u.x, z: u.z, hpShown: u.hp });
     });
+    for (const [n, ours] of [['safe0', this.myTeam === 0], ['safe1', this.myTeam === 1]] as const) this.make[n] = () => { const m = new THREE.Mesh(safe(ours), this.mat); m.castShadow = m.receiveShadow = true; return m; };
+    this.make.powder = () => { const m = new THREE.Mesh(powder(), this.mat); m.castShadow = true; return m; };
     this.make.lasso = () => { const m = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 10, 32).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#e8c07a', roughness: 0.8 })); m.castShadow = true; return m; };
     this.make.rope = () => new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 8).rotateX(Math.PI / 2).translate(0, 0, 0.5), new THREE.MeshStandardMaterial({ color: '#d9ac62', roughness: 0.8 }));
     this.make.eagle = () => {
@@ -107,17 +111,16 @@ export class BattleView {
   private get myTeam() { return this.world.unit(this.me)?.team ?? 0; }
 
   resize() {
-    const w = innerWidth, h = innerHeight; this.camera.aspect = w / h;
-    // Tall screens step back until about 11 tiles fit across.
+    const w = screen.w, h = screen.h; this.camera.aspect = w / h;
     const half = Math.tan((this.camera.fov * Math.PI) / 360);
-    this.dist = Math.max(15.6, 9.6 / (2 * half * this.camera.aspect));
+    this.dist = Math.max(15.8, 14 / (2 * half * this.camera.aspect));
     const f = this.scene.fog as THREE.Fog; f.near = this.dist + 11; f.far = this.dist + 47;
     this.camera.updateProjectionMatrix();
   }
 
   /** Cursor (in pixels) to an aim offset from the hero. */
   groundAim(px: number, py: number): [number, number] {
-    V.set((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
+    V.set((px / screen.w) * 2 - 1, 1 - (py / screen.h) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
     const k = (0.45 - this.camera.position.y) / V.y, u = this.hero;
     return [this.camera.position.x + V.x * k - u.x, this.camera.position.z + V.z * k - u.z];
   }
@@ -144,12 +147,12 @@ export class BattleView {
           const a = this.actors.get(e.target);
           if (a) { a.c.mat.u.uFlash.value = 0.75; fx.burst(4, e.x, 0.85, e.z, 3, () => ({ color: '#ffffff', s0: 0.2, s1: 0, life: 0.2, add: true, cell: STAR })); }
           const mine = e.by === this.me, me = e.target === this.me;
-          if (mine || me) this.float(e.x, e.z, String(e.dmg), me ? '#ff6a55' : '#ffffff', e.dmg > 900 ? 1.35 : 1, e.target);
+          if (mine) this.float(e.x, e.z, String(e.dmg), '#ffffff', e.dmg > 900 ? 1.2 : 0.95, e.target);
           if (me && e.dmg > 500) fx.shake = Math.max(fx.shake, 0.35);
           break;
         }
         case 'heal':
-          if (e.target === this.me || e.amount > 200) { this.float(e.x, e.z, '+' + e.amount, '#7dff8a', 0.9, -e.target); for (let i = 0; i < 4; i++) fx.add({ x: e.x + Math.random() * 0.8 - 0.4, y: 0.4, z: e.z + Math.random() * 0.6 - 0.3, vy: 1.8, color: '#8dffa0', s0: 0.24, s1: 0.05, life: 0.6, add: true, cell: STAR }); }
+          if (e.target === this.me || e.amount > 200) { if (e.target === this.me) this.float(e.x, e.z, '+' + e.amount, '#7dff8a', 0.85, -e.target); for (let i = 0; i < 4; i++) fx.add({ x: e.x + Math.random() * 0.8 - 0.4, y: 0.4, z: e.z + Math.random() * 0.6 - 0.3, vy: 1.8, color: '#8dffa0', s0: 0.24, s1: 0.05, life: 0.6, add: true, cell: STAR }); }
           break;
         case 'spark': if (e.kind !== 'eagle') fx.spark(e.x, e.z, e.kind === 'gear' ? '#fff0b0' : '#ffd98a'); break;
         case 'boom':
@@ -219,14 +222,14 @@ export class BattleView {
       const a = this.actors.get(u.id)!;
       const tx = u.x + u.vx * ahead, tz = u.z + u.vz * ahead, far = Math.hypot(tx - a.x, tz - a.z) > 1.5, k = far ? 1 : 1 - Math.exp(-40 * dt);
       a.x += (tx - a.x) * k; a.z += (tz - a.z) * k;
-      const vis = u.alive && w.visibleTo(u, me.team), fade = !vis ? 0 : u.hidden ? 0.5 : 1;
+      const vis = u.alive && w.visibleTo(u, me.team), fade = !vis ? 0 : u.bush || u.smoke > 0 ? 0.5 : 1;
       a.seen += (fade - a.seen) * Math.min(1, dt * 14);
       const show = u.alive && a.seen > 0.06;
-      a.c.root.visible = a.ring.visible = show; a.c.mat.u.uFade.value = a.seen; a.c.mesh.castShadow = a.seen > 0.6;
+      a.c.root.visible = a.ring.visible = show; a.c.fade(a.seen > 0.985 ? 1 : a.seen); a.c.mesh.castShadow = a.seen > 0.6;
       a.bubble.visible = show && (u.shield > 0 || u.fortress > 0);
       if (!show) continue;
       a.c.root.position.set(a.x, 0, a.z);
-      const won = this.outro > 0 && w.over ? (w.over.winner === u.team ? 'win' : 'lose') : 'fight';
+      const won = this.outro > 0 && w.over ? (w.over.winner === u.team ? 'win' : w.over.winner === -1 ? 'idle' : 'lose') : 'fight';
       a.c.update(dt, { vx: this.outro ? 0 : u.vx, vz: this.outro ? 0 : u.vz, face: this.outro && u.id === this.me ? 0 : u.face, mood: won, stun: u.stun > 0, dash: !!u.dash, closed: u.fortress > 0 });
       a.ring.position.x = a.x; a.ring.position.z = a.z;
       const full = u.charge >= 1; a.ring.scale.setScalar(full ? 1.12 + Math.sin(t * 6) * 0.06 : 1);
@@ -244,8 +247,9 @@ export class BattleView {
     this.shots(ahead, dt);
     this.items(dt);
     this.arena.update(dt, me.x, me.z, me.alive && me.bush, w.train.running ? w.train.x + 13 * ahead : -99);
+    if (w.mode === 'last') this.arena.storm(w.storm, dt);
     if (w.train.running && w.train.x < MAP_W + 14) for (let i = 0; i < 2; i++) if (Math.random() < dt * 40) { fx.add({ x: w.train.x - 1.2, y: 3.1, z: MAP_H / 2, vx: 5, vy: 2, drag: 2, color: i ? '#f5ece4' : '#b8a8a0', a: 0.75, cell: PUFF, s0: 0.5, s1: 1.7, life: 1.1, spin: 1 }); fx.dust(w.train.x - Math.random() * 10, MAP_H / 2 + (i ? 0.9 : -0.9), 2.4); fx.shake = Math.max(fx.shake, 0.22); }
-    if (!w.cfg.training && Math.random() < dt * 5) fx.add({ x: w.mine.x + Math.random() - 0.5, y: 0.2, z: w.mine.z + Math.random() - 0.5, vy: 0.9, color: '#ffd23c', s0: 0.17, s1: 0, life: 0.9, add: true });
+    if (w.mode === 'gold' && !w.cfg.training && Math.random() < dt * 5) fx.add({ x: w.mine.x + Math.random() - 0.5, y: 0.2, z: w.mine.z + Math.random() - 0.5, vy: 0.9, color: '#ffd23c', s0: 0.17, s1: 0, life: 0.9, add: true });
     fx.update(dt);
     this.aim(aim);
     this.moveCamera(dt);
@@ -290,8 +294,9 @@ export class BattleView {
       const [a, b] = o.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]; a.material.color.set(c); b.material.color.set(c); a.scale.setScalar(l.radius); b.scale.setScalar(Math.max(0.01, l.radius * (l.t / l.time)));
     });
     this.sync('zone', w.zones, (o, z) => { o.position.set(z.x, 0.04, z.z); o.scale.setScalar(z.radius * Math.min(1, (4 - z.left) * 6 + 0.2)); const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms; u.t.value = t; u.c.value.set(z.team === this.myTeam ? '#4fe07a' : '#c05ae0'); if (Math.random() < dt * 14) { const a = Math.random() * 6.3, r = Math.sqrt(Math.random()) * z.radius; fx.add({ x: z.x + Math.cos(a) * r, y: 0.1, z: z.z + Math.sin(a) * r, vy: 1.4, color: z.team === this.myTeam ? '#a8ffb8' : '#e0a0ff', s0: 0.2, s1: 0.05, life: 0.8, add: true }); } });
-    this.sync('nugget', w.nuggets, (o, n) => { const q = Math.min(1, n.t / 0.55); o.position.set(n.fx + (n.x - n.fx) * q, 0.12 + Math.sin(q * Math.PI) * 1.5 + (q >= 1 ? Math.sin(t * 3 + n.id) * 0.06 : 0), n.fz + (n.z - n.fz) * q); o.rotation.y = t * 1.6 + n.id; o.scale.setScalar(1.15); if (Math.random() < dt * 2.5) fx.add({ x: n.x + Math.random() * 0.4 - 0.2, y: 0.5, z: n.z, color: '#fff2a0', s0: 0.3, s1: 0, life: 0.35, add: true, cell: STAR }); });
-    this.sync('turret', w.turrets, (o, u) => { o.position.set(u.x, 0, u.z); let d = u.face - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * Math.min(1, dt * 12); if (Math.random() < dt * 3) fx.add({ x: u.x, y: 1, z: u.z, vy: 1, color: '#ffffff', a: 0.6, cell: PUFF, s0: 0.12, s1: 0.4, life: 0.6 }); });
+    for (const [kind, list] of [['nugget', w.nuggets.filter((n) => !n.powder)], ['powder', w.nuggets.filter((n) => n.powder)]] as const) this.sync(kind, list, (o, n) => { const q = Math.min(1, n.t / 0.55); o.position.set(n.fx + (n.x - n.fx) * q, 0.12 + Math.sin(q * Math.PI) * 1.5 + (q >= 1 ? Math.sin(t * 3 + n.id) * 0.06 : 0), n.fz + (n.z - n.fz) * q); o.rotation.y = t * 1.6 + n.id; o.scale.setScalar(1.15); if (Math.random() < dt * 2.5) fx.add({ x: n.x + Math.random() * 0.4 - 0.2, y: 0.5, z: n.z, color: '#fff2a0', s0: 0.3, s1: 0, life: 0.35, add: true, cell: STAR }); });
+    for (const s of [0, 1]) this.sync('safe' + s, w.turrets.filter((t) => t.safe && t.team === s), (o, u) => { o.position.set(u.x, 0, u.z); o.rotation.y = u.face; const hurt = u.hp / u.maxHp; if (hurt < 0.5 && Math.random() < dt * 6) fx.add({ x: u.x + Math.random() - 0.5, y: 1.8, z: u.z, vy: 1.3, color: hurt < 0.25 ? '#4a3a44' : '#d8c8c0', a: 0.7, cell: PUFF, s0: 0.3, s1: 0.9, life: 0.9 }); });
+    this.sync('turret', w.turrets.filter((t) => !t.safe), (o, u) => { o.position.set(u.x, 0, u.z); let d = u.face - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * Math.min(1, dt * 12); if (Math.random() < dt * 3) fx.add({ x: u.x, y: 1, z: u.z, vy: 1, color: '#ffffff', a: 0.6, cell: PUFF, s0: 0.12, s1: 0.4, life: 0.6 }); });
   }
 
   private aim(h: AimHint | null) {
@@ -315,15 +320,17 @@ export class BattleView {
 
   private moveCamera(dt: number) {
     const u = this.hero, a = this.actors.get(this.me)!, half = Math.tan((this.camera.fov * Math.PI) / 360), hw = this.dist * half * this.camera.aspect;
-    let d = this.dist, tilt = 0.98;
-    let tx = a.x, tz = a.z - 0.6;
-    if (this.outro) { this.outro = Math.min(1, this.outro + dt * 0.9); const k = this.outro * this.outro * (3 - 2 * this.outro); d += (6.8 - d) * k; tilt += (0.42 - tilt) * k; tz = a.z; }
+    let d = this.dist, tilt = 1.0;
+    // Always on the hero, leaning a little towards where they are heading.
+    let tx = a.x + u.vx * 0.22, tz = a.z - 0.5 + u.vz * 0.18;
+    if (this.outro) { this.outro = Math.min(1, this.outro + dt * 0.9); const k = this.outro * this.outro * (3 - 2 * this.outro); d += (6.8 - d) * k; tilt += (0.42 - tilt) * k; tx = a.x; tz = a.z; }
     else {
-      const m = Math.max(0, MAP_W / 2 + 1.6 - hw); tx = Math.max(MAP_W / 2 - m, Math.min(MAP_W / 2 + m, tx));
-      const v = (this.dist * half) / Math.sin(tilt); tz = Math.max(v - 2.6, Math.min(MAP_H - v + (this.camera.aspect < 0.8 ? 7 : 2.6), tz));
+      // Near an edge it stops only once a strip of the world outside is in view.
+      const mx = Math.max(0, MAP_W / 2 + 5 - hw); if (hw < MAP_W / 2) tx = Math.max(MAP_W / 2 - mx, Math.min(MAP_W / 2 + mx, tx));
+      tz = Math.max(3.4, Math.min(MAP_H - 3, tz));
       if (!u.alive) { tx = this.look.x; tz = this.look.z; }
     }
-    const k = 1 - Math.exp(-(this.outro ? 5 : 9) * dt); this.look.x += (tx - this.look.x) * k; this.look.z += (tz - this.look.z) * k;
+    const k = 1 - Math.exp(-(this.outro ? 5 : 7) * dt); this.look.x += (tx - this.look.x) * k; this.look.z += (tz - this.look.z) * k;
     const s = this.fx.shake * this.fx.shake * 0.35, y = this.outro ? 0.9 * this.outro : 0;
     this.camera.position.set(this.look.x + (Math.random() - 0.5) * s, y + Math.sin(tilt) * d + (Math.random() - 0.5) * s, this.look.z + Math.cos(tilt) * d + (Math.random() - 0.5) * s);
     this.camera.lookAt(this.look.x, y, this.look.z);
@@ -333,15 +340,15 @@ export class BattleView {
 
   // ---------------------------------------------------------------- overlay
 
-  private project(x: number, y: number, z: number) { V.set(x, y, z).project(this.camera); return [(V.x * 0.5 + 0.5) * innerWidth, (0.5 - V.y * 0.5) * innerHeight] as const; }
+  private project(x: number, y: number, z: number) { V.set(x, y, z).project(this.camera); return [(V.x * 0.5 + 0.5) * screen.w, (0.5 - V.y * 0.5) * screen.h] as const; }
 
   private overlay(dt: number) {
-    const c = this.over, k = c.canvas.width / innerWidth, w = this.world, me = this.hero;
-    c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, innerWidth, innerHeight);
-    if (this.outro > 0.25) return;
-    const unit = innerHeight / (2 * this.dist * Math.tan((this.camera.fov * Math.PI) / 360)), W = Math.max(52, Math.min(110, unit * 1.45)), H = Math.max(9, W * 0.15);
+    const c = this.over, k = c.canvas.width / screen.w, w = this.world, me = this.hero;
+    c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, screen.w, screen.h);
+    if (this.outro > 0.05) return;
+    const unit = screen.h / (2 * this.dist * Math.tan((this.camera.fov * Math.PI) / 360)), W = Math.max(40, Math.min(104, unit * 1.25)), H = Math.max(6, W * 0.135);
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    const text = (s: string, x: number, y: number, size: number, fill: string, stroke = 'rgba(30,14,18,.9)') => { c.font = `800 ${size}px "Rubik Variable", sans-serif`; c.lineWidth = size * 0.26; c.strokeStyle = stroke; c.strokeText(s, x, y); c.fillStyle = fill; c.fillText(s, x, y); };
+    const text = (s: string, x: number, y: number, size: number, fill: string, stroke = 'rgba(30,14,18,.9)') => { c.font = `800 ${size}px "Rubik", sans-serif`; c.lineWidth = size * 0.26; c.strokeStyle = stroke; c.strokeText(s, x, y); c.fillStyle = fill; c.fillText(s, x, y); };
     const bar = (x: number, y: number, ww: number, h: number, f: number, col: string, lag = f) => {
       c.fillStyle = 'rgba(30,14,18,.88)'; c.beginPath(); c.roundRect(x - ww / 2 - 2, y - 2, ww + 4, h + 4, h * 0.5); c.fill();
       c.save(); c.beginPath(); c.roundRect(x - ww / 2, y, ww, h, h * 0.4); c.clip();
@@ -353,17 +360,17 @@ export class BattleView {
       c.globalAlpha = Math.min(1, a.seen + 0.25);
       const y = y0 - H * 2 - (u.id === this.me ? H : 0);
       bar(x, y, W, H, u.hp / u.maxHp, col, a.hpShown / u.maxHp);
-      text(String(u.hp), x, y + H * 0.55, H * 1.0, '#fff');
-      text(u.name, x, y - H * 0.85, H * 1.05, u.id === this.me ? '#d8ffdc' : u.team === me.team ? '#d6eeff' : '#ffd2cb');
+      text(String(u.hp), x, y + H * 0.55, H * 1.15, '#fff');
+      if (u.id !== this.me) text(u.name, x, y - H * 0.9, H * 1.15, u.team === me.team ? '#d6eeff' : '#ffd2cb');
       if (u.id === this.me) for (let i = 0; i < AMMO; i++) { const s = (W - 6) / 3, f = Math.max(0, Math.min(1, u.ammo - i)); bar(x - W / 2 + s / 2 + i * (s + 3), y + H + 4, s, H * 0.5, f, f >= 1 ? '#ff9a2e' : '#a8683a'); }
-      if (u.gold > 0) { const gy = y - H * 2.5; c.fillStyle = 'rgba(30,14,18,.8)'; c.beginPath(); c.roundRect(x - H * 1.5, gy - H * 0.85, H * 3, H * 1.7, H * 0.85); c.fill(); this.gold(c, x - H * 0.6, gy, H * 0.6); text(String(u.gold), x + H * 0.55, gy + 1, H * 1.25, '#ffe066'); }
+      const held = u.gold || u.powder; if (held > 0) { const gy = y - H * (u.id === this.me ? 1.5 : 2.6); c.fillStyle = 'rgba(30,14,18,.8)'; c.beginPath(); c.roundRect(x - H * 1.5, gy - H * 0.85, H * 3, H * 1.7, H * 0.85); c.fill(); this.gold(c, x - H * 0.6, gy, H * 0.6, !!u.powder); text(String(held), x + H * 0.55, gy + 1, H * 1.25, '#ffe066'); }
       c.globalAlpha = 1;
     }
-    for (const t of w.turrets) { const [x, y] = this.project(t.x, 1.25, t.z); bar(x, y, W * 0.6, H * 0.6, Math.max(0, t.hp / t.maxHp), t.team === me.team ? TEAM_COLORS.ally : TEAM_COLORS.foe); }
-    for (const f of this.floats) { f.t += dt; const e = Math.min(1, f.t / 0.7), [x, y] = this.project(f.x + f.dx, f.y + 0.9 * e, f.z), pop = f.t < 0.1 ? 0.6 + f.t * 6 : 1.2 - Math.min(0.2, (f.t - 0.1) * 2); c.globalAlpha = Math.min(1, (0.85 - f.t) * 4); if (f.t < 0.85) text(f.text, x, y - H * 3, Math.max(15, unit * 0.36) * f.size * pop, f.color); c.globalAlpha = 1; }
+    for (const t of w.turrets) { const [x, y] = this.project(t.x, t.safe ? 2.5 : 1.25, t.z); bar(x, y, W * (t.safe ? 1.5 : 0.6), H * (t.safe ? 1.25 : 0.6), Math.max(0, t.hp / t.maxHp), t.team === me.team ? TEAM_COLORS.ally : TEAM_COLORS.foe); }
+    for (const f of this.floats) { f.t += dt; const e = Math.min(1, f.t / 0.7), [x, y] = this.project(f.x + f.dx, f.y + 0.9 * e, f.z), pop = f.t < 0.1 ? 0.6 + f.t * 6 : 1.2 - Math.min(0.2, (f.t - 0.1) * 2); c.globalAlpha = Math.min(1, (0.85 - f.t) * 4); if (f.t < 0.85) text(f.text, x, y - H * 3, Math.max(11, unit * 0.32) * f.size * pop, f.color); c.globalAlpha = 1; }
     for (let i = this.floats.length - 1; i >= 0; i--) if (this.floats[i].t > 0.85) this.floats.splice(i, 1);
   }
-  private gold(c: CanvasRenderingContext2D, x: number, y: number, r: number) { c.fillStyle = '#ffcb2e'; c.beginPath(); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283 + 0.3, q = r * (i % 2 ? 0.86 : 1.08); c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.85); } c.fill(); c.fillStyle = '#fff2a0'; c.beginPath(); c.arc(x - r * 0.3, y - r * 0.28, r * 0.26, 0, 7); c.fill(); }
+  private gold(c: CanvasRenderingContext2D, x: number, y: number, r: number, red = false) { c.fillStyle = red ? '#ff5a3a' : '#ffcb2e'; c.beginPath(); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283 + 0.3, q = r * (i % 2 ? 0.86 : 1.08); c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.85); } c.fill(); c.fillStyle = '#fff2a0'; c.beginPath(); c.arc(x - r * 0.3, y - r * 0.28, r * 0.26, 0, 7); c.fill(); }
 
   dispose() {
     this.arena.dispose(); this.scene.environment?.dispose();

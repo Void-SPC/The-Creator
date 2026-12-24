@@ -14,10 +14,15 @@ export const AMMO = 3;
 const RESPAWN = 4;
 const TRAIN_EVERY = 24;
 export const TRAIN_WARN = 3.2;
-export const TRAIN_LEN = 11;
+export const TRAIN_LEN = 12.2;
 const TRAIN_SPEED = 13;
 
-export type Team = 0 | 1;
+/** Gangs are 0 and 1; in Last Gun every fighter is a team of one. */
+export type Team = number;
+/** gold: hold ten nuggets. knock: best of three rounds, no returns. heist: crack their safe. last: eight alone, a sandstorm closes in. */
+export type Mode = 'gold' | 'knock' | 'heist' | 'last';
+export const TIME: Record<Mode, number> = { gold: 210, knock: 75, heist: 150, last: 150 };
+export const SAFE_HP = 26000;
 export interface Input {
   mx: number; mz: number;
   /** Aim offset from the unit in tiles (direction and, for thrown attacks, distance). */
@@ -40,15 +45,19 @@ export interface Unit {
   pull: { x: number; z: number; t: number } | null;
   kx: number; kz: number;
   input: Input;
+  /** Gunpowder charges picked up in Last Gun: each adds health and damage. */
+  powder: number;
+  /** Finishing place in Last Gun, 0 while still standing. */
+  place: number;
   kills: number; deaths: number; damage: number; healed: number; picked: number;
 }
-export interface Turret { id: number; owner: number; team: Team; x: number; z: number; hp: number; maxHp: number; cd: number; face: number; dmg: number; range: number; every: number }
+export interface Turret { safe?: boolean; id: number; owner: number; team: Team; x: number; z: number; hp: number; maxHp: number; cd: number; face: number; dmg: number; range: number; every: number }
 export type ShotKind = 'bullet' | 'pellet' | 'rifle' | 'gear' | 'card' | 'coin' | 'lasso' | 'eagle' | 'turret';
 export interface Shot { id: number; kind: ShotKind; owner: number; team: Team; x: number; z: number; dx: number; dz: number; speed: number; r: number; dmg: number; farDmg: number; left: number; range: number; bounces: number; hit: number[]; back?: boolean }
 export type LobKind = 'dynamite' | 'keg' | 'bottle' | 'elixir';
 export interface Lob { id: number; kind: LobKind; owner: number; team: Team; sx: number; sz: number; x: number; z: number; t: number; time: number; radius: number; dmg: number; heal: number; life: number }
 export interface Zone { id: number; owner: number; team: Team; x: number; z: number; radius: number; heal: number; left: number; tick: number }
-export interface Nugget { id: number; x: number; z: number; fx: number; fz: number; t: number }
+export interface Nugget { powder?: boolean; id: number; x: number; z: number; fx: number; fz: number; t: number }
 
 export type Ev =
   | { t: 'shot'; unit: number; kind: ShotKind | LobKind; x: number; z: number; dx: number; dz: number }
@@ -70,10 +79,12 @@ export type Ev =
   | { t: 'lassoed'; unit: number; by: number }
   | { t: 'train'; phase: 'warn' | 'go' }
   | { t: 'hold'; team: Team | -1 }
+  | { t: 'round'; winner: Team | -1; score: [number, number] }
+  | { t: 'storm' }
   | { t: 'end'; winner: Team | -1 };
 
-export interface Seat { brawler: BrawlerId; name: string; team: Team; bot: boolean; level: number }
-export interface Config { map: MapDef; seats: Seat[]; seed: number; training?: boolean }
+export interface Seat { brawler: BrawlerId; name: string; team: Team; bot: boolean; level: number; skin?: number }
+export interface Config { map: MapDef; seats: Seat[]; seed: number; training?: boolean; mode?: Mode }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
@@ -96,11 +107,21 @@ export class World {
   private nextId = 1;
   private seed: number;
   readonly cfg: Config;
+  readonly mode: Mode;
+  /** Knockout: rounds won, time left in the round and the pause between rounds. */
+  rounds: [number, number] = [0, 0];
+  roundT = 0;
+  breakT = 0;
+  /** Last Gun: how many tiles the sandstorm has eaten from each edge. */
+  storm = 0;
+  private stormTick = 0;
 
   constructor(cfg: Config) {
     this.cfg = cfg;
     this.seed = cfg.seed >>> 0 || 1;
+    this.mode = cfg.mode ?? 'gold';
     this.tiles = expandMap(cfg.map);
+    if (this.mode !== 'gold') this.tiles = this.tiles.map((t) => (t === 'X' ? '.' : t));
     for (const s of cfg.seats) {
       const maxHp = Math.round(BRAWLERS[s.brawler].hp * levelMul(s.level));
       const u: Unit = {
@@ -108,12 +129,24 @@ export class World {
         x: 0, z: 0, vx: 0, vz: 0, face: 0, hp: maxHp, maxHp, ammo: AMMO, charge: 0, gold: 0,
         alive: true, respawn: 0, shield: 1.5, stun: 0, slow: 0, sinceHurt: 9, sinceAttack: 9, reveal: 0, cooldown: 0, healTick: 0,
         hidden: false, bush: false, smoke: 0, fortress: 0, burst: null, dash: null, pull: null, kx: 0, kz: 0, input: noInput(),
-        kills: 0, deaths: 0, damage: 0, healed: 0, picked: 0,
+        powder: 0, place: 0, kills: 0, deaths: 0, damage: 0, healed: 0, picked: 0,
       };
       this.units.push(u);
       this.place(u);
     }
+    if (this.mode === 'heist') for (const team of [0, 1]) {
+      const x = MAP_W / 2, z = team === 0 ? MAP_H - 3.5 : 3.5;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.tiles[Math.floor(z + j) * MAP_W + Math.floor(x + i)] = '.';
+      this.turrets.push({ safe: true, id: this.nextId++, owner: 0, team, x, z, hp: SAFE_HP, maxHp: SAFE_HP, cd: 0, face: team ? 0 : Math.PI, dmg: 0, range: 0, every: 1 });
+    }
+    if (this.mode === 'last') this.tiles.forEach((t, i) => { if (t === 'C' && this.rand() < 0.35) this.loot.add(i); });
   }
+  /** Last Gun crates with gunpowder inside. */
+  readonly loot = new Set<number>();
+  safeOf(team: Team) { return this.turrets.find((t) => t.safe && t.team === team); }
+  aliveOf(team: Team) { let n = 0; for (const u of this.units) if (u.team === team && u.alive) n++; return n; }
+  /** Seconds left on the clock. */
+  get left() { return Math.max(0, TIME[this.mode] - (this.mode === 'knock' ? this.roundT : this.time)); }
 
   rand(): number {
     let t = (this.seed = (this.seed + 0x6d2b79f5) >>> 0);
@@ -138,6 +171,12 @@ export class World {
   }
 
   private place(u: Unit) {
+    if (this.mode === 'last') {
+      const k = this.units.indexOf(u), spots = [[2.5, 1.5], [18.5, 1.5], [2.5, 29.5], [18.5, 29.5], [1.5, 12.5], [19.5, 12.5], [1.5, 18.5], [19.5, 18.5]];
+      const [x, z] = spots[(k * 3 + (this.cfg.seed & 7)) % 8]; u.x = x; u.z = z;
+      if (blocksWalk(this.tile(x, z))) this.collide(u);
+      u.face = Math.atan2(MAP_W / 2 - u.x, MAP_H / 2 - u.z); return;
+    }
     const mates = this.units.filter((o) => o.team === u.team);
     u.x = MAP_W / 2 + (mates.indexOf(u) - 1) * 2.4;
     u.z = u.team === 0 ? MAP_H - 1.2 : 1.2;
@@ -148,12 +187,19 @@ export class World {
     this.events.length = 0;
     if (this.over) return;
     this.time += DT;
+    if (this.breakT > 0) { if ((this.breakT -= DT) <= 0) this.nextRound(); return; }
     for (const u of this.units) this.stepUnit(u);
     this.stepTurrets();
     this.stepShots();
     this.stepLobs();
     this.stepZones();
-    if (!this.cfg.training) { this.stepGold(); }
+    if (!this.cfg.training) {
+      if (this.mode === 'gold') this.stepGold(); else this.stepNuggets();
+      if (this.mode === 'knock') this.stepKnock();
+      if (this.mode === 'heist') this.stepHeist();
+      if (this.mode === 'last') this.stepLast();
+      if (this.over) return;
+    }
     if (this.cfg.map.train) this.stepTrain();
     for (let k = this.regrow.length - 1; k >= 0; k--) {
       const g = this.regrow[k];
@@ -170,6 +216,7 @@ export class World {
 
   private stepUnit(u: Unit) {
     if (!u.alive) {
+      if (this.mode === 'knock' || this.mode === 'last') return;
       if ((u.respawn -= DT) <= 0) {
         u.alive = true; u.hp = u.maxHp; u.ammo = AMMO; u.shield = 2; u.sinceHurt = 9; u.stun = u.slow = u.smoke = u.fortress = u.kx = u.kz = 0;
         this.place(u);
@@ -306,7 +353,7 @@ export class World {
     const d = u.dash!;
     if (s.kind !== 'charge') { u.dash = null; return; }
     const nx = u.x + d.dx * s.speed * DT, nz = u.z + d.dz * s.speed * DT;
-    this.smash(nx + d.dx * 0.4, nz + d.dz * 0.4, 0.55, false);
+    this.smash(nx + d.dx * 0.5, nz + d.dz * 0.5, 0.6, true);
     u.x = nx; u.z = nz;
     const before = [u.x, u.z];
     this.collide(u);
@@ -356,14 +403,15 @@ export class World {
 
   hurt(u: Unit, raw: number, by: Unit | null, kind: string) {
     if (!u.alive || u.shield > 0 || u.fortress > 0) return;
-    const dmg = Math.round(raw);
+    const dmg = Math.round(raw * (by ? 1 + by.powder * 0.08 : 1));
     u.hp -= dmg; u.sinceHurt = 0; u.reveal = Math.max(u.reveal, 0.8);
     this.events.push({ t: 'hit', x: u.x, z: u.z, target: u.id, dmg, by: by?.id ?? 0, kind });
     if (by && by.team !== u.team) { by.damage += dmg; this.addCharge(by, dmg); }
     if (u.hp > 0) return;
     u.hp = 0; u.alive = false; u.smoke = u.fortress = 0; u.respawn = RESPAWN; u.deaths++;
     u.burst = u.dash = u.pull = null; u.vx = u.vz = 0;
-    if (by) by.kills++;
+    if (by && by !== u) by.kills++;
+    if (this.mode === 'last') { u.place = this.units.filter((o) => o.alive).length + 1; for (let i = 0; i < Math.max(1, u.powder); i++) this.dropNugget(u.x, u.z, 0.3 + this.rand()).powder = true; u.powder = 0; }
     this.events.push({ t: 'death', unit: u.id, by: by?.id ?? 0, x: u.x, z: u.z });
     for (let i = 0; i < u.gold; i++) this.dropNugget(u.x, u.z, 0.5 + this.rand() * 1.1);
     u.gold = 0;
@@ -383,7 +431,7 @@ export class World {
   private hurtTurret(t: Turret, dmg: number, by: Unit | null) {
     t.hp -= dmg;
     this.events.push({ t: 'hit', x: t.x, z: t.z, target: t.id, dmg: Math.round(dmg), by: by?.id ?? 0, kind: 'turret' });
-    if (by) this.addCharge(by, dmg * 0.5);
+    if (by) { this.addCharge(by, dmg * (t.safe ? 0.35 : 0.5)); if (t.safe) by.damage += Math.round(dmg); }
   }
 
   /** Break crates and set off barrels in a circle. `rock` also breaks stone. */
@@ -398,6 +446,7 @@ export class World {
         else if (t === 'C' || t === 'F' || (rock && (t === '#' || t === 'K' || t === 'b'))) {
           this.tiles[k] = '.';
           this.events.push({ t: 'break', x: i + 0.5, z: j + 0.5, tile: t });
+          if (this.loot.delete(k)) this.dropNugget(i + 0.5, j + 0.5, 0.3).powder = true;
         }
       }
   }
@@ -461,6 +510,7 @@ export class World {
       const t = this.tile(s.x, s.z);
       if (out || blocksShot(t)) {
         if (t === 'T' && !out) { this.barrel(Math.floor(s.z) * MAP_W + Math.floor(s.x), owner); return true; }
+        if (!out && this.loot.has(Math.floor(s.z) * MAP_W + Math.floor(s.x))) this.smash(s.x, s.z, 0.02, false);
         this.events.push({ t: 'spark', x: ox, z: oz, kind: s.kind });
         if (s.kind === 'card' && !s.back) { s.x = ox; s.z = oz; s.back = true; s.hit.length = 0; return false; }
         if (s.bounces > 0) {
@@ -504,7 +554,7 @@ export class World {
       return true;
     }
     for (const t of this.turrets) {
-      if (t.team === s.team || s.hit.includes(t.id) || (t.x - s.x) ** 2 + (t.z - s.z) ** 2 > (s.r + 0.45) ** 2) continue;
+      if (t.team === s.team || s.hit.includes(t.id) || (t.x - s.x) ** 2 + (t.z - s.z) ** 2 > (s.r + (t.safe ? 0.85 : 0.45)) ** 2) continue;
       s.hit.push(t.id);
       this.hurtTurret(t, s.dmg, owner);
       if (s.kind !== 'eagle' && s.kind !== 'card') return true;
@@ -527,7 +577,7 @@ export class World {
         if (u.team !== l.team) { this.hurt(u, l.dmg, owner, l.kind); if (l.kind === 'keg') this.knock(u, l.x, l.z, 11); }
         else if (l.heal) this.heal(u, u.id === l.owner ? l.heal * 0.5 : l.heal, owner);
       }
-      for (const t of this.turrets) if (t.team !== l.team && Math.hypot(t.x - l.x, t.z - l.z) < l.radius + 0.3) this.hurtTurret(t, l.dmg, owner);
+      for (const t of this.turrets) if (t.team !== l.team && t.hp > 0 && Math.hypot(t.x - l.x, t.z - l.z) < l.radius + (t.safe ? 0.7 : 0.3)) this.hurtTurret(t, l.dmg, owner);
       if (l.kind === 'keg') this.smash(l.x, l.z, l.radius * 0.8, true);
       else if (l.kind === 'dynamite') this.smash(l.x, l.z, 0.7, false);
     }
@@ -550,6 +600,7 @@ export class World {
   private stepTurrets() {
     for (let k = this.turrets.length - 1; k >= 0; k--) {
       const t = this.turrets[k];
+      if (t.safe) continue;
       const owner = this.unit(t.owner)!;
       if (t.hp <= 0) { this.turrets.splice(k, 1); this.events.push({ t: 'turret', x: t.x, z: t.z, gone: true }); continue; }
       let best: Unit | null = null, bd = t.range;
@@ -585,7 +636,7 @@ export class World {
       if (!blocksWalk(this.tile(fx, fz)) && this.clearShot(x, z, fx, fz, blocksWalk)) break;
       fx = x; fz = z;
     }
-    const n = { id: this.nextId++, x: fx, z: fz, fx: x, fz: z, t: 0 };
+    const n: Nugget = { id: this.nextId++, x: fx, z: fz, fx: x, fz: z, t: 0 };
     this.nuggets.push(n);
     return n;
   }
@@ -596,6 +647,16 @@ export class World {
       const n = this.dropNugget(this.mine.x, this.mine.z, 0.9 + this.rand() * 0.7);
       this.events.push({ t: 'mine', id: n.id, x: n.x, z: n.z });
     }
+    this.stepNuggets();
+    if (this.over) return;
+    const a = this.teamGold(0), b = this.teamGold(1);
+    const lead: Team | -1 = a >= GOLD_TO_WIN && a > b ? 0 : b >= GOLD_TO_WIN && b > a ? 1 : -1;
+    if (lead === -1) { if (this.hold) { this.hold = null; this.events.push({ t: 'hold', team: -1 }); } }
+    else if (this.hold?.team !== lead) { this.hold = { team: lead, left: HOLD_TIME }; this.events.push({ t: 'hold', team: lead }); }
+    else if ((this.hold.left -= DT) <= 0) return this.finish(lead);
+    if (this.time >= MATCH_TIME && !this.hold) this.finish(a > b ? 0 : b > a ? 1 : -1);
+  }
+  private stepNuggets() {
     for (let k = this.nuggets.length - 1; k >= 0; k--) {
       const n = this.nuggets[k];
       if ((n.t += DT) < 0.55) continue;
@@ -605,16 +666,46 @@ export class World {
         if (u.alive && d < bd) { bd = d; best = u; }
       }
       if (!best) continue;
-      best.gold++; best.picked++;
+      if (n.powder) { best.powder++; best.maxHp += 320; best.hp += 320; } else { best.gold++; best.picked++; }
       this.nuggets.splice(k, 1);
       this.events.push({ t: 'pickup', unit: best.id, x: n.x, z: n.z });
     }
-    const a = this.teamGold(0), b = this.teamGold(1);
-    const lead: Team | -1 = a >= GOLD_TO_WIN && a > b ? 0 : b >= GOLD_TO_WIN && b > a ? 1 : -1;
-    if (lead === -1) { if (this.hold) { this.hold = null; this.events.push({ t: 'hold', team: -1 }); } }
-    else if (this.hold?.team !== lead) { this.hold = { team: lead, left: HOLD_TIME }; this.events.push({ t: 'hold', team: lead }); }
-    else if ((this.hold.left -= DT) <= 0) return this.finish(lead);
-    if (this.time >= MATCH_TIME && !this.hold) this.finish(a > b ? 0 : b > a ? 1 : -1);
+  }
+
+  private stepKnock() {
+    this.roundT += DT;
+    const a = this.aliveOf(0), b = this.aliveOf(1), late = this.roundT >= TIME.knock;
+    if (a && b && !late) return;
+    const hp = (t: Team) => this.units.reduce((n, u) => n + (u.team === t && u.alive ? 1 + u.hp / u.maxHp : 0), 0);
+    const w: Team | -1 = hp(0) > hp(1) ? 0 : hp(1) > hp(0) ? 1 : -1;
+    if (w >= 0) this.rounds[w]++; else { this.rounds[0]++; this.rounds[1]++; }
+    this.events.push({ t: 'round', winner: w, score: [...this.rounds] });
+    const [p, q] = this.rounds;
+    if (Math.max(p, q) >= 2 && p !== q) this.finish(p > q ? 0 : 1); else if (p >= 2 && q >= 2) this.finish(-1);
+    else this.breakT = 2.4;
+  }
+  private nextRound() {
+    this.breakT = this.roundT = 0; this.shots.length = this.lobs.length = this.zones.length = this.turrets.length = this.nuggets.length = 0;
+    for (const u of this.units) {
+      Object.assign(u, { alive: true, hp: u.maxHp, ammo: AMMO, shield: 1.5, stun: 0, slow: 0, smoke: 0, fortress: 0, kx: 0, kz: 0, burst: null, dash: null, pull: null, sinceHurt: 9, reveal: 0 });
+      this.place(u); this.events.push({ t: 'spawn', unit: u.id, x: u.x, z: u.z });
+    }
+  }
+
+  private stepHeist() {
+    const a = this.safeOf(0)!, b = this.safeOf(1)!;
+    if (a.hp > 0 && b.hp > 0 && this.time < TIME.heist) { for (const u of this.units) if (u.alive) for (const s of [a, b]) { const d = Math.hypot(u.x - s.x, u.z - s.z); if (d < 1.15 && d > 0.001) { u.x = s.x + ((u.x - s.x) / d) * 1.15; u.z = s.z + ((u.z - s.z) / d) * 1.15; } } return; }
+    this.finish(a.hp > b.hp ? 0 : b.hp > a.hp ? 1 : -1);
+  }
+
+  /** Is this spot already swallowed by the sandstorm? */
+  inStorm(x: number, z: number) { const s = this.storm, k = MAP_W / MAP_H; return x < s * k || x > MAP_W - s * k || z < s || z > MAP_H - s; }
+  private stepLast() {
+    const before = this.storm; this.storm = Math.min(MAP_H / 2, Math.max(0, (this.time - 18) * 0.135));
+    if (!before && this.storm) this.events.push({ t: 'storm' });
+    if ((this.stormTick -= DT) <= 0) { this.stormTick = 1; for (const u of this.units) if (u.alive && this.inStorm(u.x, u.z)) this.hurt(u, u.maxHp * 0.13, null, 'storm'); }
+    const live = this.units.filter((u) => u.alive);
+    if (live.length <= 1) { if (live[0]) live[0].place = 1; this.finish(live[0]?.team ?? -1); }
   }
   private finish(winner: Team | -1) { this.over = { winner }; this.events.push({ t: 'end', winner }); }
 
@@ -636,7 +727,7 @@ export class World {
       this.hurt(u, 2600, null, 'train');
       u.kz = (u.z >= cz ? 1 : -1) * 14; u.kx = 5;
     }
-    for (const t of this.turrets) if (Math.abs(t.z - cz) < 1 && t.x < tr.x && t.x > tr.x - TRAIN_LEN) t.hp = 0;
+    for (const t of this.turrets) if (!t.safe && Math.abs(t.z - cz) < 1 && t.x < tr.x && t.x > tr.x - TRAIN_LEN) t.hp = 0;
     if (tr.x > MAP_W + TRAIN_LEN + 6) { tr.running = false; tr.x = -99; tr.t = TRAIN_EVERY; }
   }
 }

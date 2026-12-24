@@ -152,7 +152,7 @@ function marta(): Model {
   hat(s, { brim: 0.47, brimZ: 0.42, curl: 0.62, r1: 0.245, r2: 0.2, h: 0.3, color: '#f7e3bd', dark: '#c99a63', band: '#7a3d1b', pinch: true, tilt: [-0.13, 0.06], at: [0, 1.56, 0.0] });
   s.add('head', '#ffd35c', star(0.05, 0.01).rot(Math.PI / 2 - 0.2, 0, 0.06).at(-0.015, 1.65, 0.248), { metal: 0.85, rough: 0.25 });
   revolver(s, j.weapon);
-  return { sculpt: s, joints: j, scale: 0.88, stride: 1, sway: 1, hold: { pos: [-0.2, 0.9, 0.42], yaw: 0, pitch: 0, right: [0, -0.02, 0], left: [0.05, -0.045, 0.02], muzzle: [0, 0.075, 0.46], throws: false } };
+  return { sculpt: s, joints: j, scale: 0.88, stride: 1, sway: 1, hold: { pos: [-0.27, 0.95, 0.44], yaw: 0, pitch: 0, right: [0, -0.02, 0], muzzle: [0, 0.075, 0.46], throws: false } };
 }
 function revolver(s: Sculpt, w: V3) {
   const a = (c: string, h: Shape, o = {}) => s.add('weapon', c, h.at(...w), o), steel = { metal: 0.85, rough: 0.3 };
@@ -242,7 +242,7 @@ function barney(): Model {
   hat(s, { brim: 0.215, curl: 1.1, droop: 0.2, r1: 0.15, r2: 0.11, h: 0.17, color: '#4a4350', dark: '#2a2530', band: '#c0392b', tilt: [-0.1, 0.16], at: [0.02, 1.6, 0.18] });
   s.add('tail', FUR, tube([[0, 0.62, -0.28], [0, 0.5, -0.4], [0, 0.36, -0.42]], 0.03, 0.02).or(ell(0.05, 0.08, 0.05).at(0, 0.3, -0.42), 0.03).bump(0.01, shag(20)), { paint: fur });
   shotgun(s, j.weapon);
-  return { sculpt: s, joints: j, scale: 0.92, stride: 0.85, sway: 0.7, hold: { pos: [-0.2, 0.86, 0.5], yaw: 0.1, pitch: 0, right: [0, -0.02, -0.02], left: [0, 0.02, 0.36], muzzle: [0, 0.08, 0.66], throws: false } };
+  return { sculpt: s, joints: j, scale: 0.92, stride: 0.85, sway: 0.7, hold: { pos: [-0.2, 0.9, 0.46], yaw: 0.06, pitch: 0, right: [0, -0.02, -0.02], left: [0, 0.02, 0.36], muzzle: [0, 0.08, 0.66], throws: false } };
 }
 function shotgun(s: Sculpt, w: V3) {
   const a = (c: string, h: Shape, o = {}) => s.add('weapon', c, h.at(...w), o);
@@ -438,7 +438,7 @@ function sova(): Model {
   s.add('tail', '#ffffff', ell(0.034, 0.17, 0.012).rot(0.35, 0, -0.35).at(-0.2, 1.62, -0.1).bump(0.003, (x, y) => Math.sin((y + Math.abs(x)) * 150)), { paint: (_x, y, _z, c) => { mix(c, '#7d4fc4', step(1.62, 1.72, y)); } });
   s.add('tail', '#ff8a5c', ell(0.028, 0.13, 0.011).rot(0.5, 0, -0.75).at(-0.26, 1.56, -0.12), { paint: (_x, y, _z, c) => mix(c, '#8f2a45', step(1.56, 1.66, y)) });
   rifle(s, j.weapon);
-  return { sculpt: s, joints: j, scale: 0.94, stride: 0.8, sway: 1.2, hold: { pos: [-0.15, 0.82, 0.4], yaw: 0.05, pitch: 0, right: [0, -0.03, -0.02], left: [0, 0.01, 0.36], muzzle: [0, 0.07, 0.95], throws: false } };
+  return { sculpt: s, joints: j, scale: 0.94, stride: 0.8, sway: 1.2, hold: { pos: [-0.17, 0.92, 0.36], yaw: 0.05, pitch: 0, right: [0, -0.03, -0.02], left: [0, 0.01, 0.36], muzzle: [0, 0.07, 0.95], throws: false } };
 }
 function rifle(s: Sculpt, w: V3) {
   const a = (c: string, h: Shape, o = {}) => s.add('weapon', c, h.at(...w), o), brass = { metal: 0.9, rough: 0.25 }, steel = { metal: 0.85, rough: 0.3 };

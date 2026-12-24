@@ -33,7 +33,7 @@ function toGeometry(m: MeshData, skinned: boolean) {
 }
 
 const cache = new Map<string, Promise<THREE.BufferGeometry>>();
-export const CELL = { battle: 0.034, battleLite: 0.055, hero: 0.0125, heroLite: 0.02 };
+export const CELL = { battle: 0.034, battleMid: 0.044, battleLite: 0.055, hero: 0.0125, heroLite: 0.02 };
 export function brawlerGeometry(id: BrawlerId, cell: number) {
   const k = id + cell;
   let p = cache.get(k);

@@ -1,27 +1,30 @@
 import * as THREE from 'three';
+import { SKIN_GLSL, skinUniforms } from './skins.ts';
 
 export interface ToonUniforms { uFlash: { value: number }; uFlashColor: { value: THREE.Color }; uRim: { value: THREE.Color }; uFade: { value: number } }
+type All = ToonUniforms & ReturnType<typeof skinUniforms>;
 /**
  * Standard PBR shading that reads roughness, metalness and glow per vertex, plus a
- * coloured rim so characters pop off the sand. `uFade` dissolves through dithering,
- * which keeps depth sorting trivial.
+ * coloured rim so characters pop off the sand. `uFade` is the opacity of see-through
+ * fighters, and the skin uniforms repaint an outfit without another mesh.
  */
-export function toonMaterial(): THREE.MeshStandardMaterial & { u: ToonUniforms } {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 0.9 }) as THREE.MeshStandardMaterial & { u: ToonUniforms };
-  m.u = { uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color('#ffffff') }, uRim: { value: new THREE.Color('#ffd9a0').multiplyScalar(0.35) }, uFade: { value: 1 } };
+export function toonMaterial(): THREE.MeshStandardMaterial & { u: All } {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 0.9 }) as THREE.MeshStandardMaterial & { u: All };
+  m.u = { uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color('#ffffff') }, uRim: { value: new THREE.Color('#ffd9a0').multiplyScalar(0.35) }, uFade: { value: 1 }, ...skinUniforms() };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mat; varying vec4 vMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = mat;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vMat; uniform float uFlash, uFade; uniform vec3 uFlashColor, uRim;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.r;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.g;')
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        if (uFade < 0.99) { vec2 q = mod(floor(gl_FragCoord.xy), 4.0); float d = mod(q.x * 5.0 + q.y * 7.0 + q.x * q.y * 3.0, 16.0) / 16.0 + 0.03; if (d > uFade) discard; }`)
+      .replace('#include <common>', '#include <common>\nvarying vec4 vMat; uniform float uFlash, uFade; uniform vec3 uFlashColor, uRim;\n' + SKIN_GLSL.head)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + SKIN_GLSL.color)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = uSk.x > 1.5 ? mix(vMat.r, uSk.z, 0.8) : vMat.r;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = uSk.x > 1.5 ? max(vMat.g, uSk.y) : vMat.g;')
       .replace('#include <opaque_fragment>', `
         float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.6);
         outgoingLight += uRim * rim * (0.4 + 0.6 * saturate(normal.y + 0.4)) * vMat.a;
         outgoingLight += diffuseColor.rgb * vMat.b * 1.5;
+        if (uSk.x > 1.5) outgoingLight += diffuseColor.rgb * uSk.w;
+        diffuseColor.a = uFade;
         outgoingLight = mix(outgoingLight, uFlashColor, uFlash);
         #include <opaque_fragment>`);
   };

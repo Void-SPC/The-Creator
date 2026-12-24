@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+interface Look { ry?: number; rx?: number; rz?: number; glow?: number; rough?: number; metal?: number; top?: string }
 
 /** Builds one mesh out of many coloured boxes, in the vertex format toonMaterial() expects. */
 export class BoxKit {
-  private p: number[] = []; private n: number[] = []; private c: number[] = []; private m: number[] = []; private i: number[] = [];
+  readonly p: number[] = []; private n: number[] = []; private c: number[] = []; private m: number[] = []; private i: number[] = [];
   private readonly mtx = new THREE.Matrix4(); private readonly v = new THREE.Vector3(); private readonly col = new THREE.Color();
   base = new THREE.Matrix4();
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: string, o: { ry?: number; rx?: number; rz?: number; glow?: number; rough?: number; metal?: number; vary?: number } = {}) {
@@ -22,6 +25,24 @@ export class BoxKit {
       this.i.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
   }
+  /** Any three.js shape in one colour, optionally with a lighter `top` on faces that look up. */
+  geo(g: THREE.BufferGeometry, x: number, y: number, z: number, color: string, o: Look = {}) {
+    this.mtx.makeRotationFromEuler(new THREE.Euler(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0)).setPosition(x, y, z).premultiply(this.base);
+    const nm = new THREE.Matrix3().getNormalMatrix(this.mtx), b = this.p.length / 3, P = g.attributes.position, N = g.attributes.normal, top = new THREE.Color(o.top ?? color); this.col.set(color);
+    g.computeBoundingBox(); const lo = g.boundingBox!.min.y, hi = g.boundingBox!.max.y;
+    for (let i = 0; i < P.count; i++) {
+      const h = (P.getY(i) - lo) / (hi - lo || 1);
+      this.v.fromBufferAttribute(P, i).applyMatrix4(this.mtx); this.p.push(this.v.x, this.v.y, this.v.z);
+      this.v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); this.n.push(this.v.x, this.v.y, this.v.z);
+      const up = Math.max(0, Math.min(1, (this.v.y - 0.35) * 2.2)), s = (0.74 + 0.26 * h) * (1 - up) + up;
+      this.c.push((this.col.r + (top.r - this.col.r) * up) * s, (this.col.g + (top.g - this.col.g) * up) * s, (this.col.b + (top.b - this.col.b) * up) * s); this.m.push(o.rough ?? 0.85, o.metal ?? 0, o.glow ?? 0, 1);
+    }
+    if (g.index) for (let i = 0; i < g.index.count; i++) this.i.push(b + g.index.getX(i)); else for (let i = 0; i < P.count; i++) this.i.push(b + i);
+    return this;
+  }
+  /** A chunky bevelled block: the building brick of every wall. */
+  block(x: number, y: number, z: number, w: number, h: number, d: number, color: string, top = color, r = 0.09, o: Look = {}) { return this.geo(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), x, y, z, color, { ...o, top }); }
+  tube(x: number, y: number, z: number, r: number, h: number, color: string, o: Look & { r2?: number; seg?: number } = {}) { return this.geo(new THREE.CylinderGeometry(o.r2 ?? r, r, h, o.seg ?? 18), x, y, z, color, o); }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
@@ -39,7 +60,7 @@ export function signTexture(text: string, bg = '#6b3a1c', fg = '#ffe2a8') {
   for (let i = 0; i < 40; i++) x.fillRect(Math.random() * 512, Math.random() * 128, 60 + Math.random() * 180, 1.5);
   x.globalAlpha = 1; x.strokeStyle = fg; x.lineWidth = 5; x.strokeRect(10, 10, 492, 108);
   x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-  let size = 74; do { x.font = `800 ${size}px "Podkova Variable", serif`; size -= 4; } while (x.measureText(text).width > 450);
+  let size = 74; do { x.font = `800 ${size}px "Rubik", serif`; size -= 4; } while (x.measureText(text).width > 450);
   x.fillText(text, 256, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }

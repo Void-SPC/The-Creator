@@ -10,9 +10,7 @@ export type Tile = '.' | '#' | 'K' | 'C' | 'T' | 'b' | 'W' | 'F' | 'R' | 'X';
 
 export interface MapDef {
   id: string;
-  name: string;
-  blurb: string;
-  mood: 'noon' | 'sunset' | 'dusk';
+  mood: 'noon' | 'sunset' | 'dusk' | 'snow';
   train: boolean;
   quarter: string[];
 }
@@ -22,7 +20,7 @@ export const MAP_H = 31;
 
 export const MAPS: MapDef[] = [
   {
-    id: 'canyon', name: 'Каньон Койота', blurb: 'Скалы, кактусы и заросли полыни', mood: 'noon', train: false,
+    id: 'canyon', mood: 'noon', train: false,
     quarter: [
       '...........',
       '...........',
@@ -43,7 +41,7 @@ export const MAPS: MapDef[] = [
     ],
   },
   {
-    id: 'station', name: 'Станция Полдень', blurb: 'Поезд сносит всех, кто стоит на рельсах', mood: 'sunset', train: true,
+    id: 'station', mood: 'sunset', train: true,
     quarter: [
       '...........',
       '...........',
@@ -64,7 +62,7 @@ export const MAPS: MapDef[] = [
     ],
   },
   {
-    id: 'ford', name: 'Лунный брод', blurb: 'Река, три моста и ночные фонари', mood: 'dusk', train: false,
+    id: 'ford', mood: 'dusk', train: false,
     quarter: [
       '...........',
       '...........',
@@ -82,6 +80,48 @@ export const MAPS: MapDef[] = [
       '.bb..#..bb.',
       '.bb..#.....',
       '..........X',
+    ],
+  },
+  {
+    id: 'pass', mood: 'snow', train: false,
+    quarter: [
+      '...........',
+      '...........',
+      '.CC........',
+      '.CC..bb.##.',
+      '.....bb.#..',
+      '##.........',
+      '#....T...bb',
+      '...##...bbb',
+      'bb.##......',
+      'bb......C..',
+      '....bb..CC.',
+      '.K..bb.....',
+      '.K......##.',
+      '........#..',
+      '..##.......',
+      '..#..bb...X',
+    ],
+  },
+  {
+    id: 'gulch', mood: 'noon', train: false,
+    quarter: [
+      '...........',
+      '...........',
+      '..bb..FF...',
+      '..bb.......',
+      '......##...',
+      '.CC...##.bb',
+      '.C.......bb',
+      '....K......',
+      'bb..K..CC..',
+      'bbb....C...',
+      '....##.....',
+      '.T..#...bb.',
+      '......b.bb.',
+      '..CC..b....',
+      '..C........',
+      '.....##...X',
     ],
   },
 ];

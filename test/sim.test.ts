@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { World, MATCH_TIME, DT, HOLD_TIME, type Team } from '../src/sim/world.ts';
+import { World, MATCH_TIME, DT, HOLD_TIME, SAFE_HP, type Mode, type Team } from '../src/sim/world.ts';
 import { Bot } from '../src/sim/bots.ts';
 import { MAPS, MAP_W, MAP_H, expandMap, blocksWalk } from '../src/sim/maps.ts';
 import { BRAWLER_IDS } from '../src/sim/brawlers.ts';
 
-const play = (map: number, seed: number, skill = 0.6) => {
-  const seats = Array.from({ length: 6 }, (_, i) => ({ brawler: BRAWLER_IDS[(i * 3 + seed * (i < 3 ? 1 : 5) + (i < 3 ? 0 : seed >> 3)) % 8], name: 'b' + i, team: (i < 3 ? 0 : 1) as Team, bot: true, level: 1 }));
-  const w = new World({ map: MAPS[map], seats, seed });
+const play = (map: number, seed: number, skill = 0.6, mode: Mode = 'gold') => {
+  const last = mode === 'last';
+  const seats = Array.from({ length: last ? 8 : 6 }, (_, i) => ({ brawler: BRAWLER_IDS[last ? i : (i * 3 + seed * (i < 3 ? 1 : 5) + (i < 3 ? 0 : seed >> 3)) % 8], name: 'b' + i, team: (last ? i : i < 3 ? 0 : 1) as Team, bot: true, level: 1 }));
+  const w = new World({ map: MAPS[map], seats, seed, mode });
   const bots = w.units.map((u) => new Bot(w, u, skill));
   let ticks = 0;
   const seen = new Set<string>();
@@ -39,8 +40,8 @@ test('every walkable tile is reachable on every map', () => {
 test('bot matches finish, with fighting and gold, on every map', () => {
   const wins = [0, 0, 0]; const len: number[] = []; const all = new Set<string>();
   const stat: Record<string, number[]> = {};
-  for (let s = 1; s <= 48; s++) {
-    const { w, ticks, seen } = play(s % 3, s);
+  for (let s = 1; s <= 50; s++) {
+    const { w, ticks, seen } = play(s % MAPS.length, s);
     assert.ok(w.over, `match ${s} never ended`);
     wins[w.over!.winner + 1]++; len.push(ticks * DT);
     seen.forEach((e) => all.add(e));
@@ -63,4 +64,26 @@ test('holding ten nuggets wins after the countdown', () => {
   w.units[0].gold = 10;
   for (let i = 0; i < (HOLD_TIME + 1) / DT && !w.over; i++) w.step();
   assert.equal(w.over?.winner, 0);
+});
+
+const modeRun = (mode: Mode, n: number) => {
+  const wins: Record<string, number> = {}; const by: Record<string, number[]> = {}; let sum = 0; const seen = new Set<string>();
+  for (let s = 1; s <= n; s++) {
+    const { w, ticks, seen: e } = play(s % MAPS.length, s, 0.6, mode); assert.ok(w.over, `${mode} ${s} never ended`); sum += ticks * DT; e.forEach((x) => seen.add(x));
+    wins[w.over!.winner] = (wins[w.over!.winner] ?? 0) + 1;
+    for (const u of w.units) { const r = (by[u.brawler] ??= [0, 0]); r[0]++; r[1] += mode === 'last' ? u.place : w.over!.winner === u.team ? 1 : 0; }
+    if (mode === 'last') assert.deepEqual(w.units.map((u) => u.place > 0), Array(8).fill(true), 'everyone gets a place');
+    if (mode === 'heist') assert.ok(w.turrets.filter((t) => t.safe).length === 2);
+  }
+  console.error(mode, wins, 'avg s', (sum / n).toFixed(0), Object.entries(by).map(([k, r]) => k + ' ' + (r[1] / r[0]).toFixed(2)).join(', '));
+  return { wins, seen };
+};
+test('knockout ends after rounds', () => { const r = modeRun('knock', 30); assert.ok(r.seen.has('round')); assert.ok(r.wins[0] && r.wins[1]); });
+test('heist is won by breaking the safe', () => { const r = modeRun('heist', 30); assert.ok(r.wins[0] && r.wins[1]); });
+test('last gun leaves one standing', () => { const r = modeRun('last', 30); assert.ok(r.seen.has('storm')); });
+test('a charging bison breaks rock', () => {
+  const w = new World({ map: MAPS[0], seed: 1, mode: 'knock', seats: [{ brawler: 'barney', name: 'a', team: 0, bot: false, level: 1 }, { brawler: 'marta', name: 'b', team: 1, bot: false, level: 1 }] });
+  const u = w.units[0]; u.x = 6.5; u.z = 5.5; const at = 3 * MAP_W + 6; assert.equal(w.tiles[at], '#');
+  u.charge = 1; Object.assign(u.input, { ax: 0, az: -1, super: true }); for (let i = 0; i < 60; i++) w.step();
+  assert.equal(w.tiles[at], '.'); assert.ok(SAFE_HP > 0);
 });

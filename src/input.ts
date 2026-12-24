@@ -1,13 +1,17 @@
+import { screen } from './screen.ts';
 import type { AimHint } from './render/view.ts';
 
 export interface Controls { mx: number; mz: number; fire: { x: number; z: number; auto: boolean } | null; super: { x: number; z: number; auto: boolean } | null }
 interface Stick { id: number; x0: number; y0: number; x: number; y: number; t: number }
 
+/** How far a thumb travels for full deflection. */
+const R = () => Math.max(38, Math.min(62, screen.h * 0.14));
+
 /** Keyboard + mouse on desktop, two floating sticks and a super button on touch. */
 export class InputHub {
   readonly keys = new Set<string>();
   touch = matchMedia('(pointer: coarse)').matches;
-  private mouse = { x: innerWidth / 2, y: innerHeight / 3, down: false, click: false, sup: false, supUp: false };
+  private mouse = { x: screen.w / 2, y: screen.h / 3, down: false, click: false, sup: false, supUp: false };
   private move: Stick | null = null; private aimS: Stick | null = null; private supS: Stick | null = null;
   private released: { x: number; z: number; auto: boolean; sup: boolean } | null = null;
   private readonly el: HTMLElement;
@@ -30,22 +34,24 @@ export class InputHub {
     this.showTouch();
   }
   private showTouch() { this.el.classList.toggle('touch', this.touch); this.draw(); }
-  private down(e: PointerEvent) {
-    if (!this.enabled) return;
+  private down(ev: PointerEvent) {
+    if (!this.enabled || (ev.target as HTMLElement).closest('button')) return;
+    const [X, Y] = screen.at(ev.clientX, ev.clientY), e = { clientX: X, clientY: Y, pointerType: ev.pointerType, button: ev.button, pointerId: ev.pointerId, preventDefault: () => ev.preventDefault() };
     if (e.pointerType === 'mouse') { if (this.touch) { this.touch = false; this.showTouch(); } this.mouse.x = e.clientX; this.mouse.y = e.clientY; if (e.button === 0) this.mouse.down = this.mouse.click = true; if (e.button === 2) this.mouse.sup = true; return; }
     e.preventDefault();
     if (!this.touch) { this.touch = true; this.showTouch(); }
     const s: Stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now() };
-    const b = this.parts.super.base.getBoundingClientRect();
-    if (Math.hypot(e.clientX - b.x - b.width / 2, e.clientY - b.y - b.height / 2) < b.width * 0.62) { s.x0 = b.x + b.width / 2; s.y0 = b.y + b.height / 2; this.supS = s; }
-    else if (e.clientX < innerWidth * 0.45) this.move ??= s; else this.aimS ??= s;
+    const b = this.parts.super.base.getBoundingClientRect(), [bx, by] = screen.at(b.x + b.width / 2, b.y + b.height / 2);
+    if (Math.hypot(e.clientX - bx, e.clientY - by) < b.width * 0.62) { s.x0 = bx; s.y0 = by; this.supS = s; }
+    else if (e.clientX < screen.w * 0.45) this.move ??= s; else this.aimS ??= s;
     this.draw();
   }
-  private moveTo(e: PointerEvent) {
+  private moveTo(ev: PointerEvent) {
+    const [X, Y] = screen.at(ev.clientX, ev.clientY), e = { clientX: X, clientY: Y, pointerType: ev.pointerType, pointerId: ev.pointerId };
     if (e.pointerType === 'mouse') { this.mouse.x = e.clientX; this.mouse.y = e.clientY; return; }
     for (const s of [this.move, this.aimS, this.supS]) if (s?.id === e.pointerId) {
       s.x = e.clientX; s.y = e.clientY;
-      if (s === this.move) { const d = Math.hypot(s.x - s.x0, s.y - s.y0); if (d > 62) { s.x0 += ((s.x - s.x0) * (d - 62)) / d; s.y0 += ((s.y - s.y0) * (d - 62)) / d; } }
+      if (s === this.move) { const d = Math.hypot(s.x - s.x0, s.y - s.y0); if (d > R()) { s.x0 += ((s.x - s.x0) * (d - R())) / d; s.y0 += ((s.y - s.y0) * (d - R())) / d; } }
     }
     this.draw();
   }
@@ -55,9 +61,9 @@ export class InputHub {
     for (const k of ['aimS', 'supS'] as const) { const s = this[k]; if (s?.id !== e.pointerId) continue; const v = this.vec(s), d = Math.hypot(v[0], v[1]); if (!cancel && (d > 0.25 || performance.now() - s.t < 350)) this.released = { x: v[0], z: v[1], auto: d <= 0.25, sup: k === 'supS' }; this[k] = null; }
     this.draw();
   }
-  private vec(s: Stick): [number, number] { const x = (s.x - s.x0) / 62, y = (s.y - s.y0) / 62, d = Math.hypot(x, y); return d > 1 ? [x / d, y / d] : [x, y]; }
+  private vec(s: Stick): [number, number] { const x = (s.x - s.x0) / R(), y = (s.y - s.y0) / R(), d = Math.hypot(x, y); return d > 1 ? [x / d, y / d] : [x, y]; }
   private draw() {
-    const put = (p: { base: HTMLElement; knob: HTMLElement }, s: Stick | null, float: boolean) => { if (s && float) { p.base.style.left = s.x0 + 'px'; p.base.style.top = s.y0 + 'px'; p.base.style.right = p.base.style.bottom = 'auto'; } else if (float) p.base.removeAttribute('style'); const v = s ? this.vec(s) : [0, 0]; p.knob.style.transform = `translate(${v[0] * 40}px, ${v[1] * 40}px)`; p.base.classList.toggle('on', !!s); };
+    const put = (p: { base: HTMLElement; knob: HTMLElement }, s: Stick | null, float: boolean) => { if (s && float) { p.base.style.left = s.x0 + 'px'; p.base.style.top = s.y0 + 'px'; p.base.style.right = p.base.style.bottom = 'auto'; } else if (float) p.base.removeAttribute('style'); const v = s ? this.vec(s) : [0, 0]; p.knob.style.transform = `translate(${v[0] * R() * 0.65}px, ${v[1] * R() * 0.65}px)`; p.base.classList.toggle('on', !!s); };
     put(this.parts.move, this.move, true); put(this.parts.aim, this.aimS, true); put(this.parts.super, this.supS, false);
   }
 
