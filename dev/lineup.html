@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf8><body style="margin:0;background:#e8b57a"><script type=module>
+import * as THREE from 'three';
+import { brawlerGeometry, propGeometry } from '../src/models/library.ts';
+import { Character } from '../src/render/character.ts';
+import { toonMaterial, skyEnv } from '../src/render/material.ts';
+const q=new URLSearchParams(location.search), W=innerWidth,H=innerHeight;
+const r=new THREE.WebGLRenderer({antialias:true}); r.setSize(W,H); document.body.append(r.domElement); r.shadowMap.enabled=true;
+const s=new THREE.Scene(); s.background=new THREE.Color('#e9b77c'); s.environment=skyEnv(r); s.environmentIntensity=.55;
+const sun=new THREE.DirectionalLight('#fff0d6',2.6); sun.position.set(-4,8,6); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-7,right:7,top:7,bottom:-7}); s.add(sun, new THREE.HemisphereLight('#cfe6ff','#d08a55',.9));
+const g=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:'#e0a566'})); g.rotation.x=-Math.PI/2; g.receiveShadow=true; s.add(g);
+const ids=(q.get('ids')||'marta,tuz,barney,fitil,harry,doc,sova,bolt').split(',').filter(Boolean), cols=+(q.get('cols')||4), gap=+(q.get('gap')||1.9);
+const rows=Math.ceil(ids.length/cols), yaw=+(q.get('yaw')||0), cell=+(q.get('cell')||.0125);
+const cam=new THREE.PerspectiveCamera(28,W/H,.1,200); const tilt=+(q.get('tilt')||.25), dist=+(q.get('dist')||11);
+cam.position.set(0,.9+Math.sin(tilt)*dist,Math.cos(tilt)*dist); cam.lookAt(0,+(q.get('ly')||.8),0);
+const chars=[];
+await Promise.all(ids.map(async(id,i)=>{ const x=(i%cols-(Math.min(cols,ids.length)-1)/2)*gap, z=(Math.floor(i/cols)-(rows-1)/2)*2.2;
+ if(q.get('props')){ const m=new THREE.Mesh(await propGeometry(id),toonMaterial()); m.castShadow=m.receiveShadow=true; m.position.set(x,0,z); m.rotation.y=yaw; s.add(m); return; }
+ const c=new Character(id,await brawlerGeometry(id,cell)); c.root.position.set(x,0,z); c.snap(yaw); s.add(c.root); chars.push(c); }));
+const run=+(q.get('run')||0), mood=q.get('mood')||'fight';
+for(let k=0;k<+(q.get('n')||40);k++) chars.forEach(c=>c.update(1/60,{vx:Math.sin(yaw)*run,vz:Math.cos(yaw)*run,face:yaw,mood}));
+if(q.get('fire')) chars.forEach(c=>{c.fire(); for(let k=0;k<+q.get('fire');k++) c.update(1/60,{vx:0,vz:0,face:yaw,mood});});
+r.render(s,cam); window.ready=1;
+</script>

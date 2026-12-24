@@ -1,0 +1,43 @@
+import * as THREE from 'three';
+
+export interface ToonUniforms { uFlash: { value: number }; uFlashColor: { value: THREE.Color }; uRim: { value: THREE.Color }; uFade: { value: number } }
+/**
+ * Standard PBR shading that reads roughness, metalness and glow per vertex, plus a
+ * coloured rim so characters pop off the sand. `uFade` dissolves through dithering,
+ * which keeps depth sorting trivial.
+ */
+export function toonMaterial(): THREE.MeshStandardMaterial & { u: ToonUniforms } {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 0.9 }) as THREE.MeshStandardMaterial & { u: ToonUniforms };
+  m.u = { uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color('#ffffff') }, uRim: { value: new THREE.Color('#ffd9a0').multiplyScalar(0.35) }, uFade: { value: 1 } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, m.u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mat; varying vec4 vMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = mat;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vMat; uniform float uFlash, uFade; uniform vec3 uFlashColor, uRim;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.r;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.g;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (uFade < 0.99) { vec2 q = mod(floor(gl_FragCoord.xy), 4.0); float d = mod(q.x * 5.0 + q.y * 7.0 + q.x * q.y * 3.0, 16.0) / 16.0 + 0.03; if (d > uFade) discard; }`)
+      .replace('#include <opaque_fragment>', `
+        float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.6);
+        outgoingLight += uRim * rim * (0.4 + 0.6 * saturate(normal.y + 0.4)) * vMat.a;
+        outgoingLight += diffuseColor.rgb * vMat.b * 1.5;
+        outgoingLight = mix(outgoingLight, uFlashColor, uFlash);
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'toon';
+  return m;
+}
+
+/** Soft desert sky baked into a reflection map. */
+export function skyEnv(r: THREE.WebGLRenderer, top = '#7fc4ee', mid = '#ffe9c4', low = '#c98352'): THREE.Texture {
+  const s = new THREE.Scene();
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(top) }, b: { value: new THREE.Color(mid) }, c: { value: new THREE.Color(low) } },
+    vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 p; uniform vec3 a,b,c; void main(){ vec3 k = p.y > 0.0 ? mix(b, a, smoothstep(0.0, 0.5, p.y)) : mix(b, c, smoothstep(0.0, -0.15, p.y)); float s = pow(max(dot(normalize(p), normalize(vec3(-0.5,0.75,0.45))),0.0), 60.0); gl_FragColor = vec4(k + vec3(9.0,7.5,5.0) * s, 1.0); }',
+  })));
+  const g = new THREE.PMREMGenerator(r), t = g.fromScene(s, 0.02).texture;
+  g.dispose();
+  return t;
+}
