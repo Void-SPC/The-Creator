@@ -61,7 +61,7 @@ export class Stage {
 
     const mat = toonMaterial(); mat.u.uRim.value.set('#f0cfa4').multiplyScalar(0.2);
     const k = new BoxKit(); saloon(k);
-    for (const [x, z, ry, w, h, c, tr] of [[-9.6, -6.5, 0.55, 5.0, 4.0, '#4f7fa8', '#f0dcb4'], [9.6, -6.5, -0.55, 5.0, 4.2, '#8a5a9a', '#f0dcb4'], [-14.6, -13, 0.35, 5, 4.6, '#a8605a', '#e8c890'], [14.4, -13, -0.35, 5, 4.4, '#5a8a80', '#e8c890']] as [number, number, number, number, number, string, string][]) { k.base = new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0, z); townhouse(k, w, h, c, tr, 1.1); }
+    for (const [x, z, ry, w, h, c, tr] of [[-9.6, -6.5, 0.55, 5.0, 4.0, '#8a9aa0', '#f0dcb4'], [9.6, -6.5, -0.55, 5.0, 4.2, '#a08c94', '#f0dcb4'], [-14.6, -13, 0.35, 5, 4.6, '#ab8474', '#ead6ae'], [14.4, -13, -0.35, 5, 4.4, '#8d9a88', '#ead6ae']] as [number, number, number, number, number, string, string][]) { k.base = new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0, z); townhouse(k, w, h, c, tr, 1.1); }
     k.base = new THREE.Matrix4().setPosition(6.9, 0, -15); waterTower(k);
     // Rows of poles carrying the lights.
     k.base = new THREE.Matrix4(); for (const x of [-4.4, 4.4]) { k.block(x, 1.7, -1.4, 0.16, 3.4, 0.16, '#6a4a3e', '#94705a', 0.04); k.block(x, 3.4, -1.4, 0.34, 0.12, 0.34, '#e8a82a', '#ffe58a', 0.04); }
@@ -115,7 +115,7 @@ export class Stage {
     this.fx.burst(10, 0, 0.1, 0.2, 2.4, () => ({ color: '#ffdcc0', a: 0.7, cell: PUFF, s0: 0.25, s1: 0.8, life: 0.6, drag: 3 }));
   }
   /** Where a fighter's name goes, in app pixels. */
-  head(i: number): [number, number] { const a = this.cast[i]; if (!a) return [0, 0]; const v = new THREE.Vector3(a.x, { marta: 2.25, barney: 2.35, fitil: 2.05, harry: 1.95, doc: 2.2, tuz: 2.2, sova: 2.15, bolt: 2.25, hvat: 2.15, dillo: 2.0, tonk: 2.2, iskra: 2.3 }[a.c.id] + (a.skin > 2 ? 0.2 : 0), a.z).project(this.camera); return [(v.x * 0.5 + 0.5) * screen.w, (0.5 - v.y * 0.5) * screen.h]; }
+  head(i: number): [number, number] { const a = this.cast[i]; if (!a) return [0, 0]; const v = new THREE.Vector3(a.x, { marta: 2.25, barney: 2.35, fitil: 2.05, harry: 1.95, doc: 2.2, tuz: 2.2, sova: 2.15, bolt: 2.25, hvat: 2.15, dillo: 2.0, tonk: 2.2, iskra: 2.3 }[a.c.id] - 0.3 + (a.skin > 2 ? 0.2 : 0), a.z).project(this.camera); return [(v.x * 0.5 + 0.5) * screen.w, (0.5 - v.y * 0.5) * screen.h]; }
   /** Moves the fighter up when cards cover the bottom of the screen. */
   lift = 0;
   greet() { this.cast[0]?.c.celebrate(); this.act = 6; }

@@ -219,7 +219,7 @@ export const LOOKS: Record<BrawlerId, [Look, Look]> = {
       t.add('hips', '#e8b64a', tube([[0.2, 0.66, 0.1], [0.27, 0.5, 0.12], [0.24, 0.34, 0.2]], 0.028, 0.012), brass);
     },
     (t) => {
-      t.off('chest', ['#b98a52', '#ffd35c']).off('hips', ['#4f8a86']).dye({ '#2f2a38': '#2f2a38', '#6a5a4a': '#c9b48c', '#8a4a2a': '#8a2f3a', '#5c3622': '#2e2430' });
+      t.off('chest', ['#b98a52', '#ffd35c', '#5c3622']).off('hips', ['#4f8a86']).dye({ '#2f2a38': '#2f2a38', '#6a5a4a': '#c9b48c', '#8a4a2a': '#8a2f3a', '#5c3622': '#2e2430' });
       t.off('head', ['#2f2a38']);
       // Bicorne between the ears, patch, striped shirt, long coat, parrot.
       t.add('head', '#2f3a5a', ell(0.36, 0.17, 0.11).at(0, 1.56, 0.12).cut(half(0, 1, 0, 1.46), 0.02).or(ell(0.33, 0.15, 0.1).at(0, 1.55, -0.12).cut(half(0, 1, 0, 1.46), 0.02), 0.04), { ...soft, paint: (x, y, z, c) => { cloth('#1c2440', 1.45, 1.7)(x, y, z, c); if (y > 1.72 - x * x * 1.9) mix(c, '#e8b64a', 1); } }).add('head', '#fffaf0', sphere(0.045).at(0, 1.6, 0.235).or(box(0.028, 0.022, 0.02, 0.01).at(0, 1.56, 0.235)), { paint: (x, y, z, c) => { if (z > 0.25 && Math.hypot(Math.abs(x) - 0.019, y - 1.6) < 0.012) mix(c, '#1c2440', 1); } });

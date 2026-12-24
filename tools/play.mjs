@@ -14,11 +14,13 @@ const shot = async (n) => { await p.evaluate(() => { window.draw = true; }); awa
 const ok = (n, v) => { if (!v) bad++; console.log(mode, v ? 'ok  ' : 'FAIL', n); }, tap = (s) => (touch ? p.tap(s, { timeout: 5000 }) : p.click(s, { timeout: 5000 })), sv = (f) => p.evaluate(`dbg.save.${f}`);
 const until = (f) => p.waitForFunction(f, null, { timeout: 9000 }).then(() => true, () => false);
 // Menus.
-await tap('[data-go=shop]'); const c0 = await p.evaluate('dbg.save.coins + dbg.save.points'); await tap('[data-do="buy:day-gift"]'); ok('daily gift pays', (await p.evaluate('dbg.save.coins + dbg.save.points')) > c0); await tap('#pop [data-do=close]');
+await tap('[data-go=shop]'); const sum = 'dbg.save.coins + dbg.save.points + dbg.save.safes.small', c0 = await p.evaluate(sum); await tap('[data-do="buy:day-gift"]'); ok('daily gift pays', (await p.evaluate(sum)) > c0); if (await p.$('#pop [data-do=close]')) await tap('#pop [data-do=close]');
+await p.evaluate("dbg.save.safes.big = 1; dbg.ui.go('home')"); await tap('[data-go=safes]'); await tap('[data-do="odds:big"]'); ok('safe shows its odds', (await p.textContent('#pop')).includes('14%')); await tap('#pop [data-do=close]');
+await tap('[data-go="open:big"]'); await tap('[data-do=crack]'); ok('safe opens and shows its contents', await until("document.querySelectorAll('.loot').length >= 3") && (await sv('safes.big')) === 0); await tap('.open [data-go=home]'); await tap('[data-go=shop]');
 await tap('header [data-go=home]'); await tap('[data-do=soon]'); ok('friends say soon', await until("document.querySelector('#toast.on')?.textContent.includes('soon')"));
 await tap('[data-do=menu]'); await tap('[data-go=langs]'); await tap('[data-do="lang:ru"]'); ok('language switches', (await p.textContent('.playb').catch(() => '')) === 'ИГРАТЬ' || (await sv('lang')) === 'ru'); await p.evaluate("dbg.ui.acts.lang('en'); dbg.ui.go('home')");
 { const x = port ? W * 0.45 : W * 0.5, y = port ? H * 0.5 : H * 0.45; await (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)); } ok('tapping the hero opens their page', await until("dbg.ui.at === 'fighter'")); await p.evaluate("dbg.ui.go('home')");
-await tap('[data-go^=fighters]'); await tap('[data-go="fighter:barney"]'); await tap('[data-do=select]'); ok('fighter selected', (await sv('hero')) === 'barney'); await p.evaluate("dbg.save.hero = 'marta'; dbg.ui.draw()");
+await p.evaluate("dbg.save.heroes.barney.own = true"); await tap('[data-go^=fighters]'); await tap('[data-go="fighter:barney"]'); await tap('[data-do=select]'); ok('fighter selected', (await sv('hero')) === 'barney'); await p.evaluate("dbg.save.hero = 'marta'; dbg.ui.draw()");
 await tap('[data-go=modes]'); await tap('[data-do="mode:knock"]'); ok('mode selected', (await sv('mode')) === 'knock'); await p.evaluate("dbg.save.mode = 'gold'; dbg.ui.draw()");
 // First battle shows the controls once.
 await tap('[data-do=play]'); await tap('[data-do=fight]'); await p.waitForFunction('dbg.battle?.ready', null, { timeout: 60000 }); await p.waitForTimeout(400); await p.evaluate(() => { dbg.battle.bots.length = 0; });
@@ -39,6 +41,6 @@ if (!touch) {
   await p.evaluate(() => { dbg.battle.me.charge = 1; }); const s = await p.locator('.stick.super').boundingBox(); await p.touchscreen.tap(s.x + s.width / 2, s.y + s.height / 2); ok('super button casts', await until('dbg.battle.me.charge < 1'));
 }
 await p.evaluate(() => { const w = dbg.battle.world; w.units[0].gold = 11; w.hold = { team: 0, left: 0.5 }; }); ok('result opens', await p.waitForSelector('.end', { timeout: 20000 }).then(() => true, () => false)); await shot('end.png');
-ok('ingots awarded', (await sv('heroes.marta.ingots')) === 8); await tap('.end [data-go=home]'); ok('back home', await p.isVisible('.playb'));
-await p.reload(); await p.waitForFunction('window.ready', null, { timeout: 90000 }); ok('progress survives reload', (await sv('heroes.marta.ingots')) === 8);
+ok('ingots awarded', (await sv('heroes.marta.ingots')) === 25); await tap('.end [data-go=home]'); ok('back home', await p.isVisible('.playb'));
+await p.reload(); await p.waitForFunction('window.ready', null, { timeout: 90000 }); ok('progress survives reload', (await sv('heroes.marta.ingots')) === 25);
 await b.close(); process.exit(bad ? 1 : 0);

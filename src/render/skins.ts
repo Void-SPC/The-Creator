@@ -3,8 +3,8 @@ import type { BrawlerId } from '../sim/brawlers.ts';
 
 /** `hue` repaints one colour of the outfit and leaves faces alone; `ramp` recasts the whole figure in a material. */
 export type Skin = { hue: [key: number, width: number, to: number, sat: number, val: number] } | { ramp: [string, string, string]; metal: number; rough: number; glow: number };
-const GOLD: Skin = { ramp: ['#5a2600', '#eda21c', '#fff2a8'], metal: 0.75, rough: 0.3, glow: 0.06 };
-const GHOST: Skin = { ramp: ['#0d2f4a', '#35c9bd', '#e6fff6'], metal: 0, rough: 0.45, glow: 0.3 };
+const GOLD: Skin = { ramp: ['#5e3512', '#dda645', '#fbe9b4'], metal: 0.6, rough: 0.36, glow: 0.06 };
+const GHOST: Skin = { ramp: ['#2c4658', '#86b8b6', '#eef6ee'], metal: 0, rough: 0.5, glow: 0.12 };
 export const SKINS: Record<BrawlerId, [Skin, Skin]> = {
   marta: [{ hue: [0.58, 0.12, 0.97, 1.15, 1.05] }, GOLD],
   barney: [{ hue: [0.62, 0.16, 0.4, 1.5, 1.5] }, { ramp: ['#133a72', '#4fb2ec', '#f2fdff'], metal: 0.1, rough: 0.22, glow: 0.1 }],
