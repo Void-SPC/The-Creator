@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Пальто ждёт гостей</title>
+<meta name="claude:search" content="Уютная 3D-игра в зимнем лесу (The Coat Is Expecting Guests). Пустое пальто с меховой оторочкой живёт в белом доме на колёсах и рисует гостей в паре над чашкой чая, а рисунки оживают пушистыми существами, ходят следом, поют и садятся за стол. Синие сумерки, снег, тёплый фонарь, гирлянда, северное сияние. Cozy drawing game, winter forest, draw your own creature.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="description" content="Нарисуй гостя в пару над чашкой чая, и он оживёт. Cosy winter game: draw a guest in the steam of your tea and it comes alive.">
+<meta property="og:title" content="Пальто ждёт гостей / The Coat Is Expecting Guests">
+<meta property="og:description" content="Нарисуй гостя в пару над чашкой чая, и он оживёт. Draw a guest in the steam of your tea and it comes alive.">
+<meta property="og:image" content="cover.jpg">
+<style>
+@font-face{font-family:Kurale;src:url(fonts/kurale-cyrillic-400-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap}
+@font-face{font-family:Kurale;src:url(fonts/kurale-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F;font-display:swap}
+@font-face{font-family:Nunito;font-weight:400;src:url(fonts/nunito-cyrillic-400-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116;font-display:swap}
+@font-face{font-family:Nunito;font-weight:700;src:url(fonts/nunito-cyrillic-700-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116;font-display:swap}
+@font-face{font-family:Nunito;font-weight:400;src:url(fonts/nunito-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F;font-display:swap}
+@font-face{font-family:Nunito;font-weight:700;src:url(fonts/nunito-latin-700-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F;font-display:swap}
+:root{color-scheme:dark;--night:#1c2140;--cream:#fff3df;--berry:#a3263a;--berry2:#bf3148;--mint:#9fd6c8;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--night);color:var(--cream);font:16px/1.45 Nunito,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ink{pointer-events:none;opacity:0;transition:opacity .6s}#ink.on{opacity:1;pointer-events:auto;cursor:crosshair}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{min-height:46px;padding:8px 20px;border:0;border-radius:23px;background:rgba(24,27,56,.72);color:var(--cream);cursor:pointer;transition:background .2s,transform .2s}
+button:hover{background:rgba(48,52,96,.85)}button:active{transform:scale(.96)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+button.go{background:var(--berry);font-weight:700;box-shadow:0 4px 0 #6d1424,0 10px 26px rgba(10,8,30,.4)}button.go:hover{background:var(--berry2)}button.go:active{transform:translateY(3px);box-shadow:0 1px 0 #6d1424}
+button:disabled{opacity:.4;cursor:default}
+.k{font-family:Kurale,Georgia,serif}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:24px max(24px,6vw) calc(max(28px,6vh) + var(--sb));transition:opacity 1.2s;pointer-events:none;background:linear-gradient(transparent 40%,rgba(20,20,52,.62))}
+#title>*{pointer-events:auto}#title.off{opacity:0}#title.off>*{pointer-events:none}
+h1{font:400 clamp(38px,7.4vw,84px)/1 Kurale,Georgia,serif;margin:0;max-width:11em;text-shadow:0 3px 30px rgba(20,16,50,.65);text-wrap:balance}
+#title p{margin:0;max-width:36em;text-shadow:0 1px 10px rgba(20,16,50,.9)}#hint{font-size:14px;opacity:.85}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+#tools{position:fixed;top:calc(14px + var(--st));right:calc(14px + var(--sr));display:flex;gap:8px;z-index:6}
+#tools button{padding:0;width:46px;display:grid;place-items:center}#tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#tools #bLang{width:auto;padding:0 15px;font-size:14px}
+#cap{position:fixed;left:0;right:0;bottom:calc(max(104px,15vh) + var(--sb));margin:auto;width:min(92vw,34em);text-align:center;font:400 clamp(20px,2.7vw,27px)/1.35 Kurale,Georgia,serif;text-shadow:0 2px 18px rgba(14,12,40,.95),0 0 4px rgba(14,12,40,.7);opacity:0;transition:opacity .7s;pointer-events:none;text-wrap:balance;z-index:3}#cap.on{opacity:1}
+#act{position:fixed;left:50%;bottom:calc(34px + var(--sb));transform:translateX(-50%);z-index:4;display:flex;gap:12px;justify-content:center;width:max-content;max-width:94vw;flex-wrap:wrap}
+#draw{position:fixed;inset:0;pointer-events:none;z-index:4;display:flex;flex-direction:column;justify-content:space-between;padding:calc(16px + var(--st)) 16px calc(16px + var(--sb))}
+#draw>div{pointer-events:auto}#dTop{text-align:center;max-width:calc(100vw - 32px);align-self:center;pointer-events:none!important}
+@media(max-width:1180px){#dTop{padding-top:54px}#end{padding-top:calc(76px + var(--st))!important}}
+#dTop h2{font:400 clamp(24px,3.6vw,38px)/1.1 Kurale,Georgia,serif;margin:0 0 4px;text-shadow:0 2px 18px rgba(14,12,40,.9);text-wrap:balance}#dTop p{margin:0;font-size:15px;text-shadow:0 1px 8px rgba(14,12,40,1)}
+#teas{margin-top:10px;justify-content:center;pointer-events:auto}#teas button{min-height:44px;padding:6px 16px 6px 10px;display:flex;gap:9px;align-items:center;font-size:15px}#teas i{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 -3px 5px rgba(0,0,0,.25)}#teas button[aria-pressed=true]{background:var(--cream);color:var(--night);font-weight:700}
+#dBot{align-self:center;justify-content:center;gap:8px}#dBot button{padding-inline:16px}#dBot button[aria-pressed=true]{background:var(--cream);color:var(--night);font-weight:700}#dBot .go{padding-inline:30px}
+#name{position:fixed;left:50%;bottom:calc(30px + var(--sb));transform:translateX(-50%);z-index:5;width:min(92vw,430px);background:#f7ecd9;color:#33203a;border-radius:22px;padding:18px 20px 20px;box-shadow:0 18px 50px rgba(12,10,40,.5)}
+#name label{font-size:15px}#name input,#inv input{width:100%;min-height:50px;border:0;border-bottom:2px solid #c9a98a;background:transparent;font:400 28px/1.2 Kurale,Georgia,serif;margin:2px 0 14px;outline-offset:2px;user-select:text;-webkit-user-select:text}
+#name .row{justify-content:space-between}#name button:not(.go){background:#ead7bb;color:#33203a}
+.bub{position:fixed;left:0;top:0;z-index:3;max-width:250px;padding:9px 15px;border-radius:18px 18px 18px 5px;background:#fff6e6;color:#33203a;font:400 18px/1.25 Kurale,Georgia,serif;pointer-events:none;opacity:0;transition:opacity .35s;box-shadow:0 6px 22px rgba(12,10,40,.35);will-change:transform}
+.bub.on{opacity:1}
+.sheet{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:16px;background:rgba(18,18,46,.66);overflow:auto}
+.sheet>div{width:min(96vw,520px);background:#f7ecd9;color:#33203a;border-radius:24px;padding:24px;box-shadow:0 20px 70px rgba(8,8,30,.6)}.sheet h2{font:400 30px/1.1 Kurale,Georgia,serif;margin:0 0 8px}.sheet p{margin:0 0 14px}
+.sheet button:not(.go){background:#ead7bb;color:#33203a}#inv input{font-size:16px;font-family:inherit}#inv ul{list-style:none;margin:0 0 16px;padding:0;max-height:32vh;overflow:auto}#inv li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;font:400 20px Kurale,Georgia,serif}#inv li button{font:15px Nunito,sans-serif}
+#shot>div{width:min(96vw,860px,calc((100vh - 170px)*1.3));padding:14px;text-align:center}#shot img{width:100%;border-radius:12px;display:block;margin-bottom:12px;user-select:auto;-webkit-user-select:auto;-webkit-touch-callout:default}#shot .row{justify-content:center}#shot p{font-size:14px;margin:10px 0 0}
+#end{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;gap:8px;padding:calc(7vh + var(--st)) 20px calc(34px + var(--sb));text-align:center;pointer-events:none;opacity:0;transition:opacity 2s}#end.on{opacity:1}#end.on button{pointer-events:auto}#end p{margin:0 0 6px;font-size:18px;text-shadow:0 1px 12px rgba(60,20,50,.9)}#end{background:linear-gradient(rgba(84,44,78,.55),transparent 46%)}#end h1{font-size:clamp(34px,5vw,60px);max-width:none}#end .row{justify-content:center;margin-top:auto}
+#stick{position:fixed;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid rgba(255,243,223,.4);pointer-events:none;z-index:2}#stick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,243,223,.55)}
+#veil{position:fixed;inset:0;background:#fff4e2;opacity:0;pointer-events:none;z-index:2}
+#load{position:fixed;inset:0;z-index:20;display:grid;place-content:center;gap:16px;justify-items:center;text-align:center;background:var(--night);font:400 26px/1.2 Kurale,Georgia,serif;transition:opacity 1.4s;padding:24px}#load.off{opacity:0;pointer-events:none}#load b{display:block;width:180px;height:4px;border-radius:2px;background:rgba(255,243,223,.18);overflow:hidden}#load b i{display:block;height:100%;width:0;background:var(--cream);transition:width .3s}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Зимний лес"></canvas>
+<canvas id="ink"></canvas>
+<div id="veil"></div>
+<div id="title" hidden><h1 id="tTitle"></h1><p id="tSub"></p><div class="row"><button class="go" id="bStart"></button><button id="bAgain" hidden></button></div><p id="hint"></p></div>
+<div id="tools" hidden>
+  <button id="bPhoto"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+  <button id="bInv"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z"/><path d="m3 7 9 7 9-7"/></svg></button>
+  <button id="bSound"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path id="waves" d="M16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10"/><path id="nowaves" d="m17 10 4 4m0-4-4 4" style="display:none"/></svg></button>
+  <button id="bLang"></button>
+</div>
+<div id="cap" class="k" role="status"></div>
+<div id="act"></div>
+<div id="stick" hidden><i></i></div>
+<div id="draw" hidden><div id="dTop"><h2 id="dPrompt"></h2><p id="dTip"></p><div id="teas" class="row"></div></div>
+  <div id="dBot" class="row"><button id="dBrush" aria-pressed="true"></button><button id="dEye" aria-pressed="false"></button><button id="dUndo"></button><button id="dClear"></button><button id="dLucky"></button><button id="dBack"></button><button id="dBlow" class="go"></button></div></div>
+<form id="name" hidden><label for="nIn" id="nLab"></label><input id="nIn" maxlength="24" autocomplete="off" spellcheck="false"><div class="row"><button type="button" id="nRoll"></button><button class="go" id="nOk"></button></div></form>
+<div id="end"><h1 id="eT"></h1><p id="eS"></p><div class="row"><button class="go" id="bStay"></button><button id="bShot2"></button></div></div>
+<div class="sheet" id="inv" hidden><div role="dialog" aria-modal="true" aria-labelledby="iT"><h2 id="iT"></h2><p id="iP"></p><ul id="iL"></ul><label for="iIn" id="iLab"></label><input id="iIn" autocomplete="off" spellcheck="false"><p id="iErr" hidden></p><div class="row"><button class="go" id="iOk"></button><button id="iX"></button></div></div></div>
+<div class="sheet" id="shot" hidden><div role="dialog" aria-modal="true"><img id="sImg" alt=""><div class="row"><button class="go" id="sSave"></button><button id="sX"></button></div><p id="sHint"></p></div></div>
+<div id="load"><span id="lT">Кипятим чайник…</span><b><i id="lB"></i></b></div>
+<script src="vendor/three.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/text.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/camp.js"></script>
+<script src="js/coat.js"></script>
+<script src="js/guest.js"></script>
+<script src="js/post.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
