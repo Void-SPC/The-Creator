@@ -34,10 +34,11 @@ function toGeometry(m: MeshData, skinned: boolean) {
 
 const cache = new Map<string, Promise<THREE.BufferGeometry>>();
 export const CELL = { battle: 0.034, battleMid: 0.044, battleLite: 0.055, hero: 0.0125, heroLite: 0.02 };
-export function brawlerGeometry(id: BrawlerId, cell: number) {
-  const k = id + cell;
+/** Colour-only skins share one mesh; costumes are sculpted separately. */
+export function brawlerGeometry(id: BrawlerId, cell: number, skin = 0) {
+  const look = skin > 2 ? skin : 0, k = `${id}${look}:${cell}`;
   let p = cache.get(k);
-  if (!p) cache.set(k, (p = run({ brawler: id, cell }).then((m) => toGeometry(m, true))));
+  if (!p) cache.set(k, (p = run({ brawler: id, look, cell }).then((m) => toGeometry(m, true))));
   return p;
 }
 export function propGeometry(id: PropId) {

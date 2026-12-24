@@ -13,9 +13,9 @@ const rows=Math.ceil(ids.length/cols), yaw=+(q.get('yaw')||0), cell=+(q.get('cel
 const cam=new THREE.PerspectiveCamera(28,W/H,.1,200); const tilt=+(q.get('tilt')||.25), dist=+(q.get('dist')||11);
 cam.position.set(0,.9+Math.sin(tilt)*dist,Math.cos(tilt)*dist); cam.lookAt(0,+(q.get('ly')||.8),0);
 const chars=[];
-await Promise.all(ids.map(async(id,i)=>{ const x=(i%cols-(Math.min(cols,ids.length)-1)/2)*gap, z=(Math.floor(i/cols)-(rows-1)/2)*2.2;
+await Promise.all(ids.map(async(q0,i)=>{ const [id,sk]=q0.split(':'); const x=(i%cols-(Math.min(cols,ids.length)-1)/2)*gap, z=(Math.floor(i/cols)-(rows-1)/2)*2.2;
  if(q.get('props')){ const m=new THREE.Mesh(await propGeometry(id),toonMaterial()); m.castShadow=m.receiveShadow=true; m.position.set(x,0,z); m.rotation.y=yaw; s.add(m); return; }
- const c=new Character(id,await brawlerGeometry(id,cell), +(q.get('skin')||0)); c.root.position.set(x,0,z); c.snap(yaw); s.add(c.root); chars.push(c); }));
+ const c=new Character(id,await brawlerGeometry(id,cell,+(sk||q.get('skin')||0)), +(sk||q.get('skin')||0)); c.root.position.set(x,0,z); c.snap(yaw); s.add(c.root); chars.push(c); }));
 const run=+(q.get('run')||0), mood=q.get('mood')||'fight';
 for(let k=0;k<+(q.get('n')||40);k++) chars.forEach(c=>c.update(1/60,{vx:Math.sin(yaw)*run,vz:Math.cos(yaw)*run,face:yaw,mood}));
 if(q.get('fire')) chars.forEach(c=>{c.fire(); for(let k=0;k<+q.get('fire');k++) c.update(1/60,{vx:0,vz:0,face:yaw,mood});});

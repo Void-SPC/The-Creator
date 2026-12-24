@@ -7,15 +7,15 @@ import { toonMaterial } from './material.ts';
 import { block, train, type BlockId } from './blocks.ts';
 import { BoxKit, signTexture, townhouse, waterTower } from './kit.ts';
 
+// Milky, low-contrast light: nothing on screen is ever pure white or fully saturated.
 export const MOODS = {
-  noon: { sky: '#f3c98f', sun: '#fff1d4', sunI: 2.9, dir: [-5, 11, 4], hemiA: '#cfe8ff', hemiB: '#d99a62', hemiI: 0.95, ground: '#ffffff', env: 0.55, lit: 0, water: ['#2aa6b8', '#8fe6dc'] },
-  sunset: { sky: '#e8926a', sun: '#ffc487', sunI: 3.0, dir: [-8, 8, 3], hemiA: '#ffc9c0', hemiB: '#b0644e', hemiI: 0.9, ground: '#ffdccb', env: 0.5, lit: 0.5, water: ['#a0607a', '#ffd0a0'] },
-  snow: { sky: '#cfe4f5', sun: '#fff4e6', sunI: 2.5, dir: [-5, 11, 4], hemiA: '#d8ecff', hemiB: '#9fb4d0', hemiI: 1.0, ground: '#ffffff', env: 0.5, lit: 0.6, water: ['#3a8fc8', '#d8f4ff'] },
-  dusk: { sky: '#4a4a8a', sun: '#d6dcff', sunI: 2.7, dir: [5, 11, 4], hemiA: '#8f9ce8', hemiB: '#7a5a78', hemiI: 1.15, ground: '#a6b6ff', env: 0.42, lit: 1, water: ['#27508f', '#9fd0ff'] },
+  noon: { sky: '#dcc9ab', sun: '#fff0d8', sunI: 2.15, dir: [-5, 11, 4], hemiA: '#d3e0e6', hemiB: '#c4a588', hemiI: 0.95, ground: '#f4efe6', env: 0.42, lit: 0, water: ['#5a9fa6', '#a9d3c8'] },
+  sunset: { sky: '#cfa394', sun: '#ffd6b4', sunI: 2.1, dir: [-8, 8, 3], hemiA: '#e6cdc8', hemiB: '#a07a70', hemiI: 0.95, ground: '#ecd6cb', env: 0.4, lit: 0.5, water: ['#8f7488', '#dcbca8'] },
+  snow: { sky: '#b9c8d4', sun: '#fff1e2', sunI: 1.75, dir: [-5, 11, 4], hemiA: '#c6d3de', hemiB: '#9aa8b8', hemiI: 0.9, ground: '#e4e6ea', env: 0.38, lit: 0.6, water: ['#5f92ae', '#bcd6de'] },
+  dusk: { sky: '#5a5f86', sun: '#d8dcf2', sunI: 2.15, dir: [5, 11, 4], hemiA: '#98a2cc', hemiB: '#7c6a80', hemiI: 1.05, ground: '#b6bcdc', env: 0.36, lit: 1, water: ['#456890', '#9dbcd6'] },
 } as const;
 
 // Everything painted on the ground covers this rectangle, in tiles.
-const Q2 = Math.PI / 2;
 const X0 = -12, Z0 = -10, GW = MAP_W + 24, GH = MAP_H + 20;
 
 export class Arena {
@@ -30,14 +30,11 @@ export class Arena {
   private readonly waterU = { uTime: { value: 0 } };
   private weeds: { o: THREE.Object3D; v: number; z: number }[] = [];
   private readonly def: MapDef;
-  private readonly loot: Set<number>;
-  private readonly storms = { uS: { value: 0 }, uTime: { value: 0 } };
-  private stormMesh?: THREE.Mesh;
   private readonly tiles: Tile[];
   private readonly mat = toonMaterial();
 
-  constructor(def: MapDef, tiles: Tile[], hq: boolean, loot: Set<number> = new Set()) {
-    this.loot = loot; this.def = def; this.tiles = tiles.slice();
+  constructor(def: MapDef, tiles: Tile[], hq: boolean) {
+    this.def = def; this.tiles = tiles.slice();
     this.mood = MOODS[def.mood];
     const m = this.mood;
     this.sun = new THREE.DirectionalLight(m.sun, m.sunI);
@@ -59,7 +56,7 @@ export class Arena {
     const wall = (id: BlockId, x: number, z: number, ry = 0, tile = -1, sy = 1) => (walls[id] ??= []).push({ tile, m: at(x, z, ry, 1, sy) }), put = (id: PropId, x: number, z: number, ry: number, s: number) => (sets[id] ??= []).push({ tile: -1, m: at(x, z, ry, s) });
     for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
       const i = z * MAP_W + x, t = this.tiles[i], cx = x + 0.5, cz = z + 0.5;
-      if (t === '#') wall('rock', cx, cz, 0, i); else if (t === 'K') wall('cactus', cx, cz, (x & 1) * Math.PI, i); else if (t === 'C') wall(this.loot.has(i) ? 'loot' : 'crate', cx, cz, 0, i); else if (t === 'T') wall('barrel', cx, cz, 0, i);
+      if (t === '#') wall('rock', cx, cz, 0, i); else if (t === 'K') wall('cactus', cx, cz, (x & 1) * Math.PI, i); else if (t === 'C') wall('crate', cx, cz, 0, i); else if (t === 'T') wall('barrel', cx, cz, 0, i);
       else if (t === 'F') wall('fence', cx, cz, this.t(x - 1, z) === 'F' || this.t(x + 1, z) === 'F' ? 0 : Q, i);
     }
     // One unbroken rim of taller blocks: the edge of the arena is impossible to miss.
@@ -88,20 +85,6 @@ export class Arena {
     const mesh = new THREE.InstancedMesh(g, this.mat, list.length);
     list.forEach((e, i) => { mesh.setMatrixAt(i, e.m); if (e.tile >= 0) this.spots.set(e.tile, [...(this.spots.get(e.tile) ?? []), { mesh, i, m: e.m }]); });
     mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh);
-  }
-
-  /** Last Gun: a wall of sand that has eaten `s` tiles from each edge. */
-  storm(s: number, dt: number) {
-    if (!this.stormMesh) {
-      const k = (MAP_W / MAP_H).toFixed(4);
-      this.stormMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W + 40, MAP_H + 40).rotateX(-Q2).translate(MAP_W / 2, 1.15, MAP_H / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { ...this.storms, uC: { value: new THREE.Color(this.def.mood === 'snow' ? '#a9c8e8' : '#c9772e') } },
-        vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `varying vec2 p; uniform float uS, uTime; uniform vec3 uC; void main(){ vec2 q = vec2(p.x < ${(MAP_W / 2).toFixed(1)} ? p.x : ${MAP_W}.0 - p.x, p.y < ${(MAP_H / 2).toFixed(1)} ? p.y : ${MAP_H}.0 - p.y); float d = min(q.x - uS * ${k}, q.y - uS) + 0.12 * sin(p.x * 2.1 + uTime * 2.0) + 0.12 * sin(p.y * 2.7 - uTime * 2.6);
-          float w = 0.5 + 0.5 * sin(p.x * 1.3 + p.y * 2.2 + uTime * 3.0 + 1.6 * sin(p.y * 0.9 - uTime)); float a = smoothstep(0.12, -0.35, d) * (0.42 + 0.14 * w); float e = smoothstep(0.22, 0.0, abs(d)); gl_FragColor = vec4(mix(uC, vec3(1.0, 0.93, 0.7), e * 0.8 + w * 0.12), max(a, e * 0.85));
-          #include <colorspace_fragment>
-        }` })); this.stormMesh.renderOrder = 8; this.group.add(this.stormMesh);
-    }
-    this.storms.uS.value += (s - this.storms.uS.value) * Math.min(1, dt * 4); this.storms.uTime.value += dt; this.stormMesh.visible = s > 0;
   }
 
   setTile(x: number, z: number, t: Tile) {
@@ -134,11 +117,11 @@ export class Arena {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = i / px + X0, z = j / px + Z0;
       const n1 = noise(x * 0.35, 3.1, z * 0.35), n2 = noise(x * 1.3, 7.7, z * 1.3), n3 = this.def.train ? noise(x * 5, 1.3, z * 5) : 0, n4 = n3;
-      let r = snow ? 176 : 236, gg = snow ? 200 : 184, b = snow ? 230 : 122;
+      let r = snow ? 182 : 217, gg = snow ? 195 : 189, b = snow ? 208 : 148;
       const v = n1 * 9 + n2 * 5; r += v; gg += v * 0.95; b += v * 0.8;
       const path = Math.max(0, 1 - Math.abs(x - cx + Math.sin(z * 0.35) * 1.6) / 2.6) + Math.max(0, 1 - Math.hypot(x - cx, z - cz) / 5);
-      if (path > 0) { const k = Math.min(1, path) * 0.5; r += ((snow ? 200 : 248) - r) * k; gg += ((snow ? 218 : 208) - gg) * k; b += ((snow ? 240 : 150) - b) * k; }
-      const patch = snow ? 0 : Math.max(0, n1 - 0.22) * 1.2; r += (206 - r) * patch; gg += (150 - gg) * patch; b += (92 - b) * patch;
+      if (path > 0) { const k = Math.min(1, path) * 0.5; r += ((snow ? 198 : 230) - r) * k; gg += ((snow ? 207 : 206) - gg) * k; b += ((snow ? 217 : 170) - b) * k; }
+      const patch = snow ? 0 : Math.max(0, n1 - 0.22) * 1.2; r += (192 - r) * patch; gg += (162 - gg) * patch; b += (122 - b) * patch;
       // Faint chessboard so distances can be judged at a glance.
       if (x > 0 && z > 0 && x < MAP_W && z < MAP_H && ((Math.floor(x) + Math.floor(z)) & 1)) { r *= 0.955; gg *= 0.945; b *= 0.935; }
       const ou = Math.min(ow - 1.01, Math.max(0, (i / px) * q - 0.5)), ov = Math.min(oh - 1.01, Math.max(0, (j / px) * q - 0.5)), oi = ou | 0, oj = ov | 0, fu = ou - oi, fv = ov - oj, k0 = oj * ow + oi;
@@ -152,7 +135,7 @@ export class Arena {
     for (let i = 0; i < 260; i++) {
       const x = Math.random() * w, y = Math.random() * h, s = 0.8 + Math.random() ** 3 * 3.2;
       g.globalAlpha = 0.25; g.fillStyle = '#6b3a24'; g.beginPath(); g.ellipse(x + s * 0.5, y + s * 0.45, s * 1.15, s * 0.85, 0, 0, 7); g.fill();
-      g.globalAlpha = 0.8; g.fillStyle = (snow ? ['#ffffff', '#b8cce0', '#e8f2fc'] : ['#d99b68', '#c98558', '#f0cb98'])[i % 3]; g.beginPath(); g.ellipse(x, y, s, s * 0.75, 0, 0, 7); g.fill();
+      g.globalAlpha = 0.8; g.fillStyle = (snow ? ['#dfe6ec', '#b4c2ce', '#ccd8e2'] : ['#c9a480', '#b8906c', '#e2cba6'])[i % 3]; g.beginPath(); g.ellipse(x, y, s, s * 0.75, 0, 0, 7); g.fill();
     }
     g.globalAlpha = 0.16; g.strokeStyle = '#7a4426'; g.lineWidth = 1.4;
     for (let i = 0; i < (snow ? 0 : 26); i++) { let x = Math.random() * w, y = Math.random() * h, a = Math.random() * 6.3; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { a += Math.random() - 0.5; x += Math.cos(a) * 9; y += Math.sin(a) * 9; g.lineTo(x, y); } g.stroke(); }
@@ -163,7 +146,7 @@ export class Arena {
     const mat = new THREE.MeshStandardMaterial({ map: tex, color: this.mood.ground, roughness: 1, envMapIntensity: 0.3 });
     const geo = new THREE.PlaneGeometry(GW, GH).rotateX(-Math.PI / 2).translate(X0 + GW / 2, 0, Z0 + GH / 2);
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; this.group.add(m);
-    const far = new THREE.Mesh(new THREE.PlaneGeometry(240, 240).rotateX(-Math.PI / 2).translate(10, -0.06, 10), new THREE.MeshStandardMaterial({ color: new THREE.Color(snow ? '#b6cde6' : '#e8b274').multiply(new THREE.Color(this.mood.ground)), roughness: 1, envMapIntensity: 0.3 }));
+    const far = new THREE.Mesh(new THREE.PlaneGeometry(240, 240).rotateX(-Math.PI / 2).translate(10, -0.06, 10), new THREE.MeshStandardMaterial({ color: new THREE.Color(snow ? '#b7c4d1' : '#d9be96').multiply(new THREE.Color(this.mood.ground)), roughness: 1, envMapIntensity: 0.3 }));
     this.group.add(far);
     if (this.def.train) {
       const k = new BoxKit();
@@ -216,7 +199,7 @@ export class Arena {
   private plantGrass(hq: boolean) {
     const at: number[] = []; this.tiles.forEach((t, i) => { if (t === 'b') at.push(i); });
     if (!at.length) return;
-    const snow = this.def.mood === 'snow', P: number[] = [], C: number[] = [], I: number[] = [], lo = new THREE.Color(snow ? '#2f7f78' : '#2f8a3a'), mid = new THREE.Color(snow ? '#5fb8a0' : '#62c23e'), hi = new THREE.Color(snow ? '#ffffff' : '#c8ee5a'), col = new THREE.Color();
+    const snow = this.def.mood === 'snow', P: number[] = [], C: number[] = [], I: number[] = [], lo = new THREE.Color(snow ? '#54807c' : '#567f52'), mid = new THREE.Color(snow ? '#86ada2' : '#86ad68'), hi = new THREE.Color(snow ? '#dfe8e8' : '#c0d08c'), col = new THREE.Color();
     // Fat curved leaves packed into a tuft; four tufts fill a tile edge to edge.
     for (let b = 0; b < 9; b++) {
       const a = b * 2.4, r = Math.sqrt(b / 9) * 0.2, x = Math.cos(a) * r, z = Math.sin(a) * r, H = 0.98 - r * 1.1 + ((b * 7) % 3) * 0.05, w = 0.115, ox = Math.cos(a) * 0.3 * (r * 4), oz = Math.sin(a) * 0.3 * (r * 4), sx = Math.cos(a * 1.7), sz = Math.sin(a * 1.7), base = P.length / 3, tone = 0.92 + (b % 3) * 0.06;

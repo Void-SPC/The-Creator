@@ -1,5 +1,5 @@
 /** Every sound is synthesised here: no samples to download. */
-type Name = 'bullet' | 'pellet' | 'rifle' | 'gear' | 'card' | 'coin' | 'lasso' | 'eagle' | 'turret' | 'throw' | 'boom' | 'glass' | 'hit' | 'hurt' | 'break' | 'death' | 'pickup' | 'mine' | 'super' | 'charged' | 'smoke' | 'clang' | 'whistle' | 'bell' | 'tick' | 'win' | 'lose' | 'click' | 'heal' | 'horn';
+type Name = 'bullet' | 'pellet' | 'rifle' | 'gear' | 'card' | 'coin' | 'lasso' | 'eagle' | 'turret' | 'throw' | 'boom' | 'glass' | 'hit' | 'hurt' | 'break' | 'death' | 'pickup' | 'mine' | 'super' | 'charged' | 'smoke' | 'clang' | 'whistle' | 'bell' | 'tick' | 'win' | 'lose' | 'click' | 'heal' | 'horn' | 'note' | 'zap' | 'stomp' | 'thunder' | 'latch' | 'open' | 'prize';
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -67,6 +67,13 @@ export class Sound {
       case 'heal': [784, 1046].forEach((f, i) => this.tone(t + i * 0.07, 0.25, f, f * 1.02, 0.12 * g)); break;
       case 'click': T(0.06, 520, 300, 0.25 * g, 'triangle'); N(0.03, 3000, 1000, 0.15 * g); break;
       case 'horn': [196, 247, 294].forEach((f) => this.tone(t, 0.9, f, f, 0.12 * g, 'sawtooth', this.sfx, 0.06)); break;
+      case 'note': [0, 4, 7].forEach((k, i) => { this.tone(t + i * 0.012, 0.42, 262 * r * 2 ** (k / 12), 262 * r * 2 ** (k / 12), 0.2 * g, 'triangle'); this.tone(t + i * 0.012, 0.2, 524 * r * 2 ** (k / 12), 524 * r * 2 ** (k / 12), 0.07 * g); }); N(0.04, 2200, 900, 0.18 * g, 'bandpass', 2); break;
+      case 'zap': T(0.13, 1900 * r, 260, 0.2 * g, 'sawtooth'); N(0.12, 6500, 1800, 0.38 * g, 'bandpass', 2.5); break;
+      case 'stomp': T(0.34, 120 * r, 32, 0.9 * g); N(0.3, 900, 90, 0.6 * g); break;
+      case 'thunder': N(0.09, 8000, 2500, 0.5 * g, 'highpass'); N(0.7, 1300, 60, 0.6 * g); T(0.4, 90, 34, 0.4 * g); break;
+      case 'latch': for (let i = 0; i < 5; i++) { this.tone(t + i * 0.07, 0.05, 1500 - i * 90, 700, 0.14 * g, 'square'); this.noise(t + i * 0.07, 0.03, 3600, 1500, 0.2 * g, 'bandpass', 5); } T(0.2, 130, 50, 0.6 * g); break;
+      case 'open': N(0.5, 500, 4200, 0.35 * g, 'bandpass', 1.2); T(0.5, 110, 190, 0.3 * g, 'sawtooth'); [523, 659, 784, 1046].forEach((f, i) => this.tone(t + 0.18 + i * 0.05, 0.6, f, f, 0.16 * g, 'triangle')); break;
+      case 'prize': [784, 988, 1175, 1568].forEach((f, i) => this.tone(t + i * 0.055, 0.4, f, f, 0.16 * g, 'triangle')); break;
       case 'win': [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => { this.tone(t + i * 0.13, 0.4, f, f, 0.2 * g, 'triangle'); this.tone(t + i * 0.13, 0.35, f / 2, f / 2, 0.1 * g, 'sawtooth'); }); break;
       case 'lose': [440, 415, 392, 330].forEach((f, i) => this.tone(t + i * 0.28, 0.5, f, f * 0.97, 0.2 * g, 'triangle')); break;
     }

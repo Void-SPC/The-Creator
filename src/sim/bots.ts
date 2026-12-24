@@ -12,7 +12,6 @@ export class Bot {
   private aimLag = 0;
   private fleeing = false;
   private safe: Turret | null = null;
-  private crate: [number, number] | null = null;
   private readonly world: World;
   readonly me: Unit;
   private readonly skill: number;
@@ -60,18 +59,7 @@ export class Bot {
     const near = this.foe ? Math.hypot(this.foe.x - me.x, this.foe.z - me.z) : 99;
     const safe = w.mode === 'heist' ? w.safeOf(1 - me.team) : undefined, own = w.mode === 'heist' ? w.safeOf(me.team) : undefined;
     this.safe = safe && Math.hypot(safe.x - me.x, safe.z - me.z) < this.reach() + 0.7 ? safe : null;
-    if (w.mode === 'last') {
-      const m = 2.5 + w.storm, k = MAP_W / MAP_H, clear = me.x > m * k && me.x < MAP_W - m * k && me.z > m && me.z < MAP_H - m;
-      let crate: [number, number] | null = null, cd = 9;
-      for (const i of w.loot) { const x = (i % MAP_W) + 0.5, z = Math.floor(i / MAP_W) + 0.5, d = Math.hypot(x - me.x, z - me.z); if (d < cd && !w.inStorm(x, z)) { cd = d; crate = [x, z]; } }
-      this.crate = crate && cd < this.reach() * 0.8 && w.clearShot(me.x, me.z, me.x + (crate[0] - me.x) * (1 - 0.8 / cd), me.z + (crate[1] - me.z) * (1 - 0.8 / cd)) ? crate : null;
-      if (!clear) goal = [MAP_W / 2 + (me.id % 3 - 1) * 2, MAP_H / 2 + (me.id % 5 - 2)];
-      else if (this.fleeing && this.foe) goal = [me.x * 2 - this.foe.x, me.z * 2 - this.foe.z];
-      else if (loot && Math.hypot(loot.x - me.x, loot.z - me.z) < 7) goal = [loot.x, loot.z];
-      else if (this.foe && near < 8) goal = [this.foe.x, this.foe.z];
-      else if (crate) goal = [crate[0], crate[1]];
-      else goal = [MAP_W / 2 + Math.sin(me.id * 2.4 + w.time * 0.08) * 4, MAP_H / 2 + Math.cos(me.id * 2.4 + w.time * 0.08) * 6];
-    } else if (w.mode === 'knock') goal = this.fleeing && near < 9 ? home : this.foe && near < 12 ? [this.foe.x, this.foe.z] : [MAP_W / 2 + (me.id % 3 - 1) * 5, MAP_H / 2 + side * (w.roundT < 12 ? 4 : -4)];
+    if (w.mode === 'knock') goal = this.fleeing && near < 9 ? home : this.foe && near < 12 ? [this.foe.x, this.foe.z] : [MAP_W / 2 + (me.id % 3 - 1) * 5, MAP_H / 2 + side * (w.roundT < 12 ? 4 : -4)];
     else if (safe && own) goal = this.fleeing && near < 9 ? home : me.id % 3 === 0 && foes.some((f) => Math.hypot(f.x - own.x, f.z - own.z) < 7) ? [own.x, own.z - side * 2] : this.foe && near < 5 ? [this.foe.x, this.foe.z] : [safe.x + (me.id % 3 - 1) * 2, safe.z + side * Math.min(4.5, this.reach() * 0.7)];
     else if (this.fleeing && !(theirs && w.hold!.left < 6)) goal = near < 9 ? home : [me.x, me.z];
     else if (ours && me.gold > 0) goal = [home[0], home[1] - side * 3];
@@ -123,12 +111,12 @@ export class Bot {
     const f = this.foe;
     if (f && !this.fleeing) {
       const dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz) || 1;
-      const want = this.reach() * (me.brawler === 'barney' || me.brawler === 'harry' ? 0.4 : me.brawler === 'tuz' ? 0.6 : 0.74);
+      const want = this.reach() * (me.brawler === 'barney' || me.brawler === 'harry' ? 0.4 : me.brawler === 'dillo' ? 0.5 : me.brawler === 'tuz' || me.brawler === 'hvat' ? 0.6 : 0.74);
       const see = BRAWLERS[me.brawler].attack.kind === 'lob' || w.clearShot(me.x, me.z, f.x, f.z);
       if (see && d < this.reach() * 1.05) {
         // Dance around the target instead of walking straight at it.
         const push = d < want * 0.8 ? -1 : d > want * 1.1 ? 0.8 : 0;
-        const out = me.ammo < 1 && me.brawler !== 'barney' ? -0.7 : 0;
+        const out = me.ammo < 1 && me.brawler !== 'barney' && me.brawler !== 'dillo' ? -0.7 : 0;
         const cx = (dx / d) * (push + out) - (dz / d) * this.strafe * 0.9, cz = (dz / d) * (push + out) + (dx / d) * this.strafe * 0.9;
         if (!blocksWalk(w.tile(me.x + cx * 0.7, me.z + cz * 0.7))) { mx = cx; mz = cz; } else this.strafe *= -1;
       }
@@ -169,14 +157,14 @@ export class Bot {
     const w = this.world, me = this.me, f = this.foe, inp = me.input, def = BRAWLERS[me.brawler];
     if ((this.aimLag -= dt) > 0) return;
     if (!f || !f.alive || Math.hypot(f.x - me.x, f.z - me.z) > this.reach() * 1.1) {
-      // Nobody to fight: work on the safe or a crate.
-      const t = this.safe && this.safe.hp > 0 ? [this.safe.x, this.safe.z] : this.crate;
+      // Nobody to fight: work on the safe.
+      const t = this.safe && this.safe.hp > 0 ? [this.safe.x, this.safe.z] : null;
       if (t && me.ammo >= 1.5) { inp.ax = t[0] - me.x; inp.az = t[1] - me.z; inp.fire = true; }
       return;
     }
     const a = def.attack, s = def.super;
     const d = Math.hypot(f.x - me.x, f.z - me.z);
-    const fly = a.kind === 'lob' ? a.time * 0.85 : d / a.speed;
+    const fly = a.kind === 'lob' ? a.time * 0.85 : a.kind === 'quake' ? 0 : d / a.speed;
     const lead = 0.25 + this.skill * 0.6, miss = (1 - this.skill) * 0.22 + 0.03;
     const px = f.x + f.vx * fly * lead - me.x, pz = f.z + f.vz * fly * lead - me.z;
     const e = (w.rand() - 0.5) * 2 * miss, c = Math.cos(e), n = Math.sin(e);
@@ -191,6 +179,10 @@ export class Bot {
         s.kind === 'keg' ? pd < s.range :
         s.kind === 'eagle' ? d < 10 :
         s.kind === 'turret' ? d < 7 :
+        s.kind === 'leap' ? pd < s.range && d > 1.5 && (me.hp > me.maxHp * 0.35 || f.hp < 900) :
+        s.kind === 'roll' ? d < 5.5 :
+        s.kind === 'storm' ? pd < s.range :
+        s.kind === 'encore' ? d < 7 :
         s.kind === 'smoke' ? d < 5 || me.hp < me.maxHp * 0.4 :
         s.kind === 'fortress' ? d < 6 && (me.hp < me.maxHp * 0.5 || me.gold > 3) :
         me.hp < me.maxHp * 0.55 || w.units.some((u) => u.team === me.team && u.alive && u.hp < u.maxHp * 0.5 && Math.hypot(u.x - me.x, u.z - me.z) < 5);

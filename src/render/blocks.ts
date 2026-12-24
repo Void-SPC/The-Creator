@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BoxKit } from './kit.ts';
 
-export type BlockId = 'rock' | 'rim' | 'crate' | 'loot' | 'cactus' | 'barrel' | 'fence';
+export type BlockId = 'rock' | 'rim' | 'crate' | 'cactus' | 'barrel' | 'fence';
 type Look = 'noon' | 'sunset' | 'dusk' | 'snow';
 
 /**
@@ -10,29 +10,28 @@ type Look = 'noon' | 'sunset' | 'dusk' | 'snow';
  */
 export function block(id: BlockId, look: Look): THREE.BufferGeometry {
   const k = new BoxKit(), snow = look === 'snow';
-  const cap = (y: number, w = 0.94) => { if (snow) k.block(0, y, 0, w, 0.13, w, '#cfe2f2', '#ffffff', 0.06); };
+  const cap = (y: number, w = 0.94) => { if (snow) k.block(0, y, 0, w, 0.13, w, '#c6d2dc', '#e2e8ec', 0.06); };
   if (id === 'rock' || id === 'rim') {
-    const [side, lid, groove] = id === 'rim' ? (snow ? ['#66809f', '#8ba6c2', '#526a88'] : ['#8a4a38', '#b56a4a', '#6d3a30']) : snow ? ['#7d9cbd', '#a9c4dc', '#6482a5'] : ['#c4643c', '#f0a060', '#9a4a32'];
+    const [side, lid, groove] = id === 'rim' ? (snow ? ['#75879a', '#9fb0be', '#5f7186'] : ['#8f6552', '#b08a6c', '#745244']) : snow ? ['#8a9cae', '#b4c3cf', '#73879b'] : ['#b87c5a', '#dcae82', '#96624a'];
     const h = id === 'rim' ? 1.25 : 0.98;
     k.block(0, h * 0.29, 0, 0.99, h * 0.58, 0.99, side, side, 0.08); k.block(0, h * 0.6, 0, 0.9, 0.12, 0.9, groove, groove, 0.03);
     k.block(0, h * 0.82, 0, 0.99, h * 0.36, 0.99, side, lid, 0.1); cap(h + 0.01);
-  } else if (id === 'crate' || id === 'loot') {
-    const hot = id === 'loot', dark = hot ? '#7a2a2a' : '#8a5426', lid = hot ? '#ff9a4a' : '#e8b265', side = hot ? '#c8402e' : '#c98a42';
+  } else if (id === 'crate') {
+    const dark = '#8a5c3a', lid = '#dcb47c', side = '#bd8f5c';
     k.block(0, 0.45, 0, 0.86, 0.86, 0.86, side, lid, 0.04);
     for (const a of [-1, 1]) for (const b of [-1, 1]) { k.block(a * 0.41, 0.46, b * 0.41, 0.16, 0.92, 0.16, dark, dark, 0.03); k.block(0, 0.46 + b * 0.39, a * 0.41, 0.9, 0.14, 0.16, dark, dark, 0.03); k.block(a * 0.41, 0.46 + b * 0.39, 0, 0.16, 0.14, 0.9, dark, dark, 0.03); }
     k.block(0, 0.9, 0, 0.12, 0.05, 1.06, dark, dark, 0.02, { ry: Math.PI / 4 });
-    if (hot) k.tube(0, 0.95, 0, 0.2, 0.06, '#ffd84a', { glow: 0.5 });
     cap(0.96, 0.9);
   } else if (id === 'cactus') {
-    k.block(0, 0.09, 0, 0.98, 0.18, 0.98, snow ? '#7d9cbd' : '#b06a40', snow ? '#e8f4ff' : '#dfa066', 0.07);
-    const g = '#2f9a56', lt = '#7fd05c', pill = (x: number, y: number, z: number, r: number, h: number, rz = 0) => k.geo(new THREE.CapsuleGeometry(r, h, 5, 14), x, y, z, g, { top: lt, rz });
+    k.block(0, 0.09, 0, 0.98, 0.18, 0.98, snow ? '#7d9cbd' : '#ab7c58', snow ? '#e8f4ff' : '#d2ab80', 0.07);
+    const g = '#5a8f62', lt = '#94ba7a', pill = (x: number, y: number, z: number, r: number, h: number, rz = 0) => k.geo(new THREE.CapsuleGeometry(r, h, 5, 14), x, y, z, g, { top: lt, rz });
     pill(0, 0.72, 0, 0.27, 0.62); pill(0.36, 0.72, 0, 0.12, 0.26); pill(-0.36, 0.86, 0, 0.12, 0.26); pill(0.25, 0.58, 0, 0.1, 0.16, Math.PI / 2); pill(-0.25, 0.72, 0, 0.1, 0.16, Math.PI / 2);
-    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.box(Math.sin(a) * 0.268, 0.72, Math.cos(a) * 0.268, 0.025, 0.66, 0.025, '#1f7a48', { ry: a, vary: 0 }); }
-    if (snow) k.geo(new THREE.SphereGeometry(0.24, 14, 8), 0, 1.18, 0, '#ffffff'); else { for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; k.geo(new THREE.SphereGeometry(0.075, 8, 6), Math.sin(a) * 0.08, 1.31, Math.cos(a) * 0.08, '#ff5a8a', { top: '#ffa0bd' }); } k.geo(new THREE.SphereGeometry(0.05, 8, 6), 0, 1.36, 0, '#ffe066'); }
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.box(Math.sin(a) * 0.268, 0.72, Math.cos(a) * 0.268, 0.025, 0.66, 0.025, '#457a50', { ry: a, vary: 0 }); }
+    if (snow) k.geo(new THREE.SphereGeometry(0.24, 14, 8), 0, 1.18, 0, '#ffffff'); else { for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283; k.geo(new THREE.SphereGeometry(0.075, 8, 6), Math.sin(a) * 0.08, 1.31, Math.cos(a) * 0.08, '#d98a94', { top: '#ffa0bd' }); } k.geo(new THREE.SphereGeometry(0.05, 8, 6), 0, 1.36, 0, '#ffe066'); }
   } else if (id === 'barrel') {
-    k.tube(0, 0.48, 0, 0.4, 0.92, '#d83a2a', { top: '#ff7a5a', seg: 22 });
+    k.tube(0, 0.48, 0, 0.4, 0.92, '#bf5a48', { top: '#dc8a70', seg: 22 });
     for (const y of [0.14, 0.82]) k.tube(0, y, 0, 0.43, 0.1, '#4a4458', { top: '#7a7488', seg: 22, metal: 0.4, rough: 0.5 });
-    k.tube(0, 0.48, 0, 0.415, 0.26, '#ffd23c', { seg: 22 }); k.tube(0, 0.95, 0, 0.3, 0.04, '#a82a22', { top: '#c8402e' }); k.tube(0.0, 1.03, 0, 0.04, 0.18, '#f5e0b0', { rz: 0.4 }); k.geo(new THREE.SphereGeometry(0.06, 8, 6), -0.05, 1.13, 0, '#ffe066', { glow: 1.2 });
+    k.tube(0, 0.48, 0, 0.415, 0.26, '#ffd23c', { seg: 22 }); k.tube(0, 0.95, 0, 0.3, 0.04, '#8f4238', { top: '#b0584a' }); k.tube(0.0, 1.03, 0, 0.04, 0.18, '#f5e0b0', { rz: 0.4 }); k.geo(new THREE.SphereGeometry(0.06, 8, 6), -0.05, 1.13, 0, '#ffe066', { glow: 1.2 });
     for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; k.box(Math.sin(a) * 0.42, 0.48, Math.cos(a) * 0.42, 0.13, 0.13, 0.02, '#2a1a24', { ry: a, rz: 0.78, vary: 0 }); }
   } else {
     for (const x of [-0.42, 0.42]) k.block(x, 0.32, 0, 0.16, 0.66, 0.16, '#8a5426', '#c98a42', 0.04);
@@ -43,7 +42,7 @@ export function block(id: BlockId, look: Look): THREE.BufferGeometry {
 
 /** The bank safe both gangs fight over in Safe Heist. */
 export function safe(ours: boolean): THREE.BufferGeometry {
-  const k = new BoxKit(), c = ours ? '#2f7fd0' : '#d0402e', lt = ours ? '#7ac0ff' : '#ff8a70', gold = { metal: 0.7, rough: 0.35, top: '#ffe58a' };
+  const k = new BoxKit(), c = ours ? '#5a90bc' : '#c0604e', lt = ours ? '#98c2e0' : '#e09a84', gold = { metal: 0.7, rough: 0.35, top: '#ffe58a' };
   k.block(0, 0.12, 0, 1.9, 0.24, 1.9, '#5a4a58', '#8a7888', 0.08); k.block(0, 0.98, 0, 1.55, 1.55, 1.5, c, lt, 0.14);
   for (const x of [-0.72, 0.72]) for (const z of [-0.69, 0.69]) k.block(x, 0.98, z, 0.2, 1.62, 0.2, '#e8a82a', '#ffe58a', 0.05, gold);
   for (const s of [1, -1]) { k.block(0, 0.95, s * 0.76, 1.05, 1.1, 0.1, '#3a4458', '#5a6880', 0.05, { metal: 0.4, rough: 0.5 }); k.tube(0.0, 0.95, s * 0.84, 0.27, 0.1, '#e8a82a', { rx: Math.PI / 2, ...gold }); for (let i = 0; i < 3; i++) k.box(0, 0.95, s * 0.9, 0.62, 0.07, 0.05, '#ffd84a', { rz: (i / 3) * Math.PI, metal: 0.6, rough: 0.35 }); }
@@ -51,9 +50,6 @@ export function safe(ours: boolean): THREE.BufferGeometry {
   return k.build();
 }
 
-export function powder(): THREE.BufferGeometry {
-  const k = new BoxKit(); k.tube(0, 0.24, 0, 0.19, 0.4, '#c8402e', { top: '#ff9a4a' }); for (const y of [0.1, 0.38]) k.tube(0, y, 0, 0.205, 0.06, '#ffd23c'); k.geo(new THREE.SphereGeometry(0.08, 10, 8), 0, 0.5, 0, '#ffe066', { glow: 1.4 }); return k.build();
-}
 
 /** A proper train: an engine and two tall boxcars. The nose is at x = 0 and the rest trails behind. */
 export function train(): THREE.BufferGeometry {

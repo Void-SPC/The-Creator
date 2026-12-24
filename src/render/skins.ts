@@ -14,10 +14,14 @@ export const SKINS: Record<BrawlerId, [Skin, Skin]> = {
   tuz: [{ hue: [0.96, 0.07, 0.3, 1.1, 1.0] }, GHOST],
   sova: [{ hue: [0.73, 0.1, 0.03, 1.1, 1.15] }, { ramp: ['#4a5a78', '#dfe8f4', '#ffffff'], metal: 0, rough: 0.8, glow: 0.05 }],
   bolt: [{ hue: [0.05, 0.07, 0.6, 1.0, 1.1] }, GOLD],
+  hvat: [{ hue: [0.49, 0.1, 0.97, 1.25, 1.15] }, GHOST],
+  dillo: [{ hue: [0.58, 0.1, 0.35, 1.0, 1.1] }, GOLD],
+  tonk: [{ hue: [0.05, 0.05, 0.58, 0.8, 1.15] }, GHOST],
+  iskra: [{ hue: [0.54, 0.08, 0.9, 1.0, 1.15] }, GOLD],
 };
 export const skinUniforms = () => ({ uSk: { value: new THREE.Vector4(0, 0, 0, 0) }, uSkB: { value: new THREE.Vector4(1, 1, 0, 0) }, uR0: { value: new THREE.Color() }, uR1: { value: new THREE.Color() }, uR2: { value: new THREE.Color() } });
 export function applySkin(u: ReturnType<typeof skinUniforms>, id: BrawlerId, n: number) {
-  const s = n ? SKINS[id][n - 1] : null;
+  const s = n === 1 || n === 2 ? SKINS[id][n - 1] : null;
   if (!s) { u.uSk.value.x = 0; return; }
   if ('hue' in s) { u.uSk.value.set(1, s.hue[0], s.hue[1], s.hue[2]); u.uSkB.value.set(s.hue[3], s.hue[4], 0, 0); }
   else { u.uSk.value.set(2, s.metal, s.rough, s.glow); u.uR0.value.set(s.ramp[0]); u.uR1.value.set(s.ramp[1]); u.uR2.value.set(s.ramp[2]); }

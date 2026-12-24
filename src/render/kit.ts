@@ -43,7 +43,10 @@ export class BoxKit {
   /** A chunky bevelled block: the building brick of every wall. */
   block(x: number, y: number, z: number, w: number, h: number, d: number, color: string, top = color, r = 0.09, o: Look = {}) { return this.geo(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), x, y, z, color, { ...o, top }); }
   tube(x: number, y: number, z: number, r: number, h: number, color: string, o: Look & { r2?: number; seg?: number } = {}) { return this.geo(new THREE.CylinderGeometry(o.r2 ?? r, r, h, o.seg ?? 18), x, y, z, color, o); }
+  /** Everything built from boxes is a little chalky, so fighters stay the brightest things on screen. */
+  private chalk() { for (let i = 0, k = 0; i < this.c.length; i += 3, k += 4) { if (this.m[k + 2] > 0.3) continue; const r = this.c[i], g = this.c[i + 1], b = this.c[i + 2], l = r * 0.3 + g * 0.55 + b * 0.15, q = 0.3; this.c[i] = (r + (l * 1.04 - r) * q) * 0.9 + 0.02; this.c[i + 1] = (g + (l - g) * q) * 0.9 + 0.018; this.c[i + 2] = (b + (l * 0.92 - b) * q) * 0.9 + 0.016; } }
   build() {
+    this.chalk();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('mat', new THREE.Float32BufferAttribute(this.m, 4));

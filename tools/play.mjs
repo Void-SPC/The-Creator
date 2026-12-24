@@ -5,7 +5,7 @@ const [out, mode, url = 'http://localhost:5173/'] = process.argv.slice(2), touch
 const [W, H] = { desk: [1000, 600], land: [844, 390], port: [390, 844] }[mode];
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: touch, isMobile: touch, locale: 'en-US' }), p = await ctx.newPage(); let bad = 0;
-await p.addInitScript(() => { if (!localStorage.getItem('dust-and-powder-2')) localStorage.setItem('dust-and-powder-2', JSON.stringify({ v: 2, quality: 'low' })); Element.prototype.requestFullscreen = () => Promise.reject(); });
+await p.addInitScript(() => { if (!localStorage.getItem('dust-and-powder-3')) localStorage.setItem('dust-and-powder-3', JSON.stringify({ v: 3, quality: 'low' })); Element.prototype.requestFullscreen = () => Promise.reject(); });
 p.on('console', (m) => { if (m.type() === 'error') { bad++; console.log('ERR', m.text()); } }); p.on('pageerror', (e) => { bad++; console.log('PAGE', e.stack); });
 await p.goto(url); await p.waitForFunction('window.ready', null, { timeout: 90000 });
 // No GPU here: draw only the frames we photograph, so the game itself runs at full speed.

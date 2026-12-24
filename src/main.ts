@@ -47,7 +47,7 @@ async function play(training: boolean) {
   const b = (battle = new Battle({ renderer, pen, save, sound, training, hq: save.quality !== 'low', cell: preset().cell, finish: (r) => { const g = settle(save, r); storeSave(save); leave(); ui.result(r, g); } }));
   const L = $('loading'), pic = (i: number) => { const s = b.seats[i]; return `<div class="card ${s.team ? 'f' : ''}"><img alt="" data-pic="${s.brawler}:${s.skin ?? 0}"><div class="nm t">${bio(s.brawler, 'name')}</div></div>`; };
   L.hidden = false; L.className = 'fight'; bar(0); $('load-title').textContent = training ? t('tryout') : modeName(b.mode); $('load-text').textContent = t(('tip' + (1 + Math.floor(Math.random() * 4))) as Key);
-  $('load-teams').innerHTML = training ? pic(0) : b.mode === 'last' ? b.seats.map((_, i) => pic(i)).join('') : `${[0, 1, 2].map(pic).join('')}<b class="t">${t('versus')}</b>${[3, 4, 5].map(pic).join('')}`;
+  $('load-teams').innerHTML = training ? pic(0) : `${[0, 1, 2].map(pic).join('')}<b class="t">${t('versus')}</b>${[3, 4, 5].map(pic).join('')}`;
   ui.hide(); ui.paint(L); await new Promise((r) => setTimeout(r, 60));
   await b.view.load(bar); if (battle !== b) return; b.view.resize(); b.start(); curtain();
 }
@@ -73,7 +73,7 @@ function loop(at: number) {
 }
 async function boot() {
   quality(); await document.fonts.load('900 40px Rubik', 'PЫع').catch(() => {});
-  let n = 0; await Promise.all(BRAWLER_IDS.map((i) => brawlerGeometry(i, CELL.battleMid).then(() => bar(++n / 8))));
+  let n = 0; await Promise.all(BRAWLER_IDS.map((i) => brawlerGeometry(i, CELL.battleMid).then(() => bar(++n / BRAWLER_IDS.length))));
   ui.draw(true); await new Promise((r) => setTimeout(r, 80)); curtain(); requestAnimationFrame(loop); (window as unknown as { ready: number }).ready = 1;
 }
 if (import.meta.env.DEV) Object.assign(window, { dbg: { get battle() { return battle; }, save, renderer, play, ui, stage } });

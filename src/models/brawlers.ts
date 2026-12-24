@@ -1,4 +1,6 @@
 import type { BrawlerId } from '../sim/brawlers.ts';
+import { dillo, hvat, iskra, tonk } from './newcomers.ts';
+import { dress } from './outfits.ts';
 import { Sculpt, around, box, cap, cone, cyl, ell, half, hex, lathe, noise, ring, sphere, tube, type RGB, type Shape, type Skin, type V3 } from './sdf.ts';
 
 /** Bone order is the skinning index order. Everyone faces +Z; their right hand is at -X. */
@@ -20,28 +22,28 @@ export interface Hold {
 export interface Rig { joints: Joints; hold: Hold; scale: number; stride: number; sway: number }
 export interface Model extends Rig { sculpt: Sculpt }
 
-const HUMAN: Joints = {
+export const HUMAN: Joints = {
   hips: [0, 0.56, 0], chest: [0, 0.68, 0], head: [0, 1.08, 0], arm: [0.25, 1.0, 0], fore: [0.42, 0.8, -0.02], hand: [0.55, 0.62, 0.05],
   thigh: [0.12, 0.55, 0], shin: [0.135, 0.32, 0.015], foot: [0.14, 0.1, -0.01], coat: [0, 0.6, -0.1], tail: [0, 1.2, -0.25], weapon: [0, 1, 1.5],
 };
-const mix = (c: RGB, h: string | RGB, t: number) => { const b = typeof h === 'string' ? hex(h) : h; t = Math.min(1, Math.max(0, t)); for (let i = 0; i < 3; i++) c[i] += (b[i] - c[i]) * t; };
-const step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const both = (f: (s: 1 | -1, k: 'L' | 'R') => void) => { f(1, 'L'); f(-1, 'R'); };
-const m = (v: V3, s: number): V3 => [v[0] * s, v[1], v[2]];
-const dir = (a: V3, b: V3): V3 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l]; };
-const bend = (a: string, b: string, p: V3, d: V3, w = 0.07): Skin => ({ bone: a, to: b, at: p, dir: d, w });
+export const mix = (c: RGB, h: string | RGB, t: number) => { const b = typeof h === 'string' ? hex(h) : h; t = Math.min(1, Math.max(0, t)); for (let i = 0; i < 3; i++) c[i] += (b[i] - c[i]) * t; };
+export const step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const both = (f: (s: 1 | -1, k: 'L' | 'R') => void) => { f(1, 'L'); f(-1, 'R'); };
+export const m = (v: V3, s: number): V3 => [v[0] * s, v[1], v[2]];
+export const dir = (a: V3, b: V3): V3 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l]; };
+export const bend = (a: string, b: string, p: V3, d: V3, w = 0.07): Skin => ({ bone: a, to: b, at: p, dir: d, w });
 
 /** Cloth: darker hem, a little weave so big areas are not flat. */
-const cloth = (dark: string, y0: number, y1: number, weave = 0.05) => (x: number, y: number, z: number, c: RGB) => {
+export const cloth = (dark: string, y0: number, y1: number, weave = 0.05) => (x: number, y: number, z: number, c: RGB) => {
   mix(c, dark, (1 - step(y0, y1, y)) * 0.75);
   const n = 1 + weave * noise(x * 26, y * 26, z * 26); c[0] *= n; c[1] *= n; c[2] *= n;
 };
-const leather = (x: number, y: number, z: number, c: RGB) => { const n = 1 + 0.1 * noise(x * 18, y * 18, z * 18); c[0] *= n; c[1] *= n; c[2] *= n; };
-const dusty = (x: number, y: number, z: number, c: RGB) => { leather(x, y, z, c); mix(c, '#d9a066', (1 - step(0, 0.14, y)) * 0.55); };
+export const leather = (x: number, y: number, z: number, c: RGB) => { const n = 1 + 0.1 * noise(x * 18, y * 18, z * 18); c[0] *= n; c[1] *= n; c[2] *= n; };
+export const dusty = (x: number, y: number, z: number, c: RGB) => { leather(x, y, z, c); mix(c, '#d9a066', (1 - step(0, 0.14, y)) * 0.55); };
 
 // ---------------------------------------------------------------- shared anatomy
 
-function arms(s: Sculpt, j: Joints, o: { sleeve: string; dark: string; r: number; cuff?: string; glove: string; bare?: string; hand?: number; metal?: boolean }) {
+export function arms(s: Sculpt, j: Joints, o: { sleeve: string; dark: string; r: number; cuff?: string; glove: string; bare?: string; hand?: number; metal?: boolean }) {
   both((k, L) => {
     const a = m(j.arm, k), e = m(j.fore, k), h = m(j.hand, k), d = dir(a, h), d2 = dir(e, h), r = o.r;
     const skin = bend('arm' + L, 'fore' + L, e, d);
@@ -55,14 +57,14 @@ function arms(s: Sculpt, j: Joints, o: { sleeve: string; dark: string; r: number
   });
 }
 /** A chunky cartoon fist, thumb forward. */
-function hand(s: Sculpt, bone: string, h: V3, k: number, color: string, q: number) {
+export function hand(s: Sculpt, bone: string, h: V3, k: number, color: string, q: number) {
   let g: Shape = ell(0.068, 0.075, 0.062);
   for (let i = 0; i < 4; i++) { const z = 0.045 - i * 0.031; g = g.or(tube([[0.035, -0.03, z], [0.03, -0.088, z], [-0.028, -0.082, z]], 0.024, 0.021, 0.012), 0.016); }
   g = g.or(tube([[-0.01, 0.0, 0.055], [-0.035, -0.045, 0.07], [-0.045, -0.078, 0.05]], 0.026, 0.022), 0.02);
   if (k < 0) { const d = g.d; g = new (g.constructor as typeof Shape)((x, y, z) => d(-x, y, z), [-g.hi[0], g.lo[1], g.lo[2]], [-g.lo[0], g.hi[1], g.hi[2]]); }
   s.add(bone, color, g.scale(q).at(h[0], h[1], h[2]), { rough: 0.7, paint: leather });
 }
-function legs(s: Sculpt, j: Joints, o: { pants: string; dark: string; r: number; boot: string; sole: string; size?: number; spur?: boolean; stripe?: string }) {
+export function legs(s: Sculpt, j: Joints, o: { pants: string; dark: string; r: number; boot: string; sole: string; size?: number; spur?: boolean; stripe?: string }) {
   both((k, L) => {
     const a = m(j.thigh, k), e = m(j.shin, k), f = m(j.foot, k), r = o.r, q = o.size ?? 1;
     const st = o.stripe;
@@ -76,7 +78,7 @@ function legs(s: Sculpt, j: Joints, o: { pants: string; dark: string; r: number;
   });
 }
 interface Eye { iris: string; lid: string; r?: number; lidY?: number; tilt?: number; look?: [number, number]; white?: string; bone?: string; yaw?: number; lower?: boolean }
-function eyes(s: Sculpt, x: number, y: number, z: number, o: Eye) {
+export function eyes(s: Sculpt, x: number, y: number, z: number, o: Eye) {
   const r = o.r ?? 0.075, b = o.bone ?? 'head', [lx, ly] = o.look ?? [0, 0];
   both((k) => {
     const put = (h: Shape) => h.rot(0, k * (o.yaw ?? 0.22), 0).at(x * k, y, z);
@@ -89,11 +91,11 @@ function eyes(s: Sculpt, x: number, y: number, z: number, o: Eye) {
     if (o.lower) s.add(b, o.lid, put(ball.grow(0.011).and(half(0, 1, 0, -r * 0.72), 0.006)), { rough: 0.7 });
   });
 }
-function brows(s: Sculpt, x: number, y: number, z: number, color: string, len: number, tilt: number, r: number, bone = 'head') {
+export function brows(s: Sculpt, x: number, y: number, z: number, color: string, len: number, tilt: number, r: number, bone = 'head') {
   both((k) => s.add(bone, color, tube([[(x - len) * k, y - tilt, z + 0.012], [x * k, y + 0.012, z + 0.008], [(x + len) * k, y + tilt * 0.4, z - 0.04]], r, r * 0.55)));
 }
 interface Hat { brim: number; brimZ?: number; curl: number; droop?: number; r1: number; r2: number; h: number; color: string; dark: string; band: string; pinch?: boolean; tilt?: [number, number]; at: V3; flat?: boolean; bone?: string }
-function hat(s: Sculpt, o: Hat) {
+export function hat(s: Sculpt, o: Hat) {
   const b = o.bone ?? 'head', [tx, tz] = o.tilt ?? [0, 0], put = (h: Shape) => h.rot(tx, 0, tz).at(...o.at), bz = (o.brimZ ?? o.brim) / o.brim;
   const felt = { rough: 0.85, paint: (x: number, y: number, z: number, c: RGB) => { cloth(o.dark, o.at[1] - 0.05, o.at[1] + o.h * 0.6, 0.06)(x, y, z, c); } };
   const disc = ell(o.brim, 0.03, o.brim * bz).or(ring(o.brim * 0.955, 0.017).and(sphere(5)));
@@ -105,12 +107,12 @@ function hat(s: Sculpt, o: Hat) {
   const by = 0.05, br = o.r1 + ((o.r2 - o.r1) * by) / o.h + 0.012;
   s.add(b, o.band, put(cyl(br, 0.034, 0.012).at(0, by, 0)), { rough: 0.6 });
 }
-const star = (r: number, t: number) => {
+export const star = (r: number, t: number) => {
   let g: Shape = cyl(r * 0.42, t);
   for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g = g.or(cone(r * 0.36, 0.004, r * 0.36, 0.003).at(0, r * 0.64, 0).rot(-Math.PI / 2, 0, 0).at(0, 0, 0).rot(0, a, 0).and(box(1, t, 1, 0.002))); }
   return g.or(around(5, (a) => sphere(t * 1.7).at(Math.sin(a) * -r * 0.98, 0, -Math.cos(a) * r * 0.98)));
 };
-const wood = (dark: string, f = 14) => (x: number, y: number, z: number, c: RGB) => mix(c, dark, 0.5 + 0.5 * Math.sin((x + y) * f * 6 + 3 * noise(x * 8, y * 8, z * 3)));
+export const wood = (dark: string, f = 14) => (x: number, y: number, z: number, c: RGB) => mix(c, dark, 0.5 + 0.5 * Math.sin((x + y) * f * 6 + 3 * noise(x * 8, y * 8, z * 3)));
 
 // ---------------------------------------------------------------- Marta, the sheriff
 
@@ -526,5 +528,6 @@ function bolt(): Model {
 }
 export const gear = (r: number, t: number, n: number) => cyl(r * 0.8, t, 0.006).or(around(n, (a) => box(r * 0.13, t, r * 0.16, 0.006).at(0, 0, r * 0.86).rot(0, a, 0)), 0.008).cut(cyl(r * 0.24, 1)).cut(around(5, (a) => cyl(r * 0.14, 1).at(Math.cos(a) * r * 0.5, 0, Math.sin(a) * r * 0.5)), 0.004);
 
-const MAKE: Record<BrawlerId, () => Model> = { marta, barney, fitil, harry, doc, tuz, sova, bolt };
-export const buildBrawler = (id: BrawlerId): Model => MAKE[id]();
+const MAKE: Record<BrawlerId, () => Model> = { marta, barney, fitil, harry, doc, tuz, sova, bolt, hvat, dillo, tonk, iskra };
+/** `look` 3 and 4 are full costumes with their own shapes; the others only change colours in the shader. */
+export const buildBrawler = (id: BrawlerId, look = 0): Model => { const b = MAKE[id](); if (look > 2) dress(b, id, look); return b; };

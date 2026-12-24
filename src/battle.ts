@@ -24,16 +24,15 @@ export class Battle {
 
   constructor(o: { renderer: THREE.WebGLRenderer; pen: CanvasRenderingContext2D; save: Save; sound: Sound; training: boolean; hq: boolean; cell: number; finish: (r: Result) => void }) {
     const s = (this.save = o.save); this.sound = o.sound; this.finish = o.finish; this.training = o.training; this.mode = o.training ? 'gold' : MODES.includes(s.mode) ? s.mode : 'gold';
-    const map = MAPS[o.training ? 0 : mapFor(this.mode)], lvl = s.heroes[s.hero].level, solo = this.mode === 'last'; this.map = map.id;
-    const near = () => Math.max(1, Math.min(MAX_LEVEL, lvl + Math.floor(Math.random() * 3) - 1)), look = () => (Math.random() < 0.3 ? 1 + Math.floor(Math.random() * 2) : 0);
+    const map = MAPS[o.training ? 0 : mapFor(this.mode)], lvl = s.heroes[s.hero].level;  this.map = map.id;
+    const near = () => Math.max(1, Math.min(MAX_LEVEL, lvl + Math.floor(Math.random() * 3) - 1)), look = () => (Math.random() < 0.45 ? 1 + Math.floor(Math.random() * 4) : 0);
     const names = shuffle(Array.from({ length: 16 }, (_, i) => nick(i))), pick = (n: number) => shuffle(BRAWLER_IDS.filter((i) => i !== s.hero)).slice(0, n);
     const bot = (brawler: BrawlerId, team: number): Seat => ({ brawler, name: names.pop()!, team, bot: true, level: near(), skin: look() });
     const seats: Seat[] = (this.seats = [{ brawler: s.hero, name: s.name || t('you'), team: 0, bot: false, level: lvl, skin: s.heroes[s.hero].skin }]);
-    if (solo) pick(7).forEach((b, i) => seats.push(bot(b, i + 1)));
-    else { if (!this.training) pick(2).forEach((b) => seats.push(bot(b, 0))); shuffle(BRAWLER_IDS.slice()).slice(0, 3).forEach((b) => seats.push(bot(b, 1))); }
+    if (!this.training) pick(2).forEach((b) => seats.push(bot(b, 0))); shuffle(BRAWLER_IDS.slice()).slice(0, 3).forEach((b) => seats.push(bot(b, 1)));
     this.world = new World({ map, seats, seed: (Math.random() * 2 ** 32) | 0, training: this.training, mode: this.mode }); this.me = this.world.units[0];
     if (this.training) this.world.units.forEach((u, i) => { if (i) { u.x = MAP_W / 2 + (i - 2) * 3; u.z = MAP_H - 8; } });
-    const skill = Math.min(0.95, 0.2 + s.top / 700 + s.games / 120);
+    const skill = Math.min(0.95, 0.2 + s.top / 2600 + s.games / 130);
     this.bots = this.world.units.slice(1).map((u) => new Bot(this.world, u, u.team ? skill : Math.min(0.9, skill + 0.12), this.training));
     this.view = new BattleView(o.renderer, o.pen, this.world, this.me.id, o.hq, o.cell); this.input = new InputHub($('hud'));
   }
@@ -52,14 +51,12 @@ export class Battle {
   /** Quick taps aim themselves at the nearest visible enemy, leading a moving one. */
   private auto(sup: boolean): [number, number] {
     const w = this.world, me = this.me, s = BRAWLERS[me.brawler], R = (sup ? this.superReach() : this.reach()) * 1.25; let best: { x: number; z: number; vx: number; vz: number } | null = null, bd = 1e9;
-    if (sup && s.super.kind === 'elixir') return [0.01, 0.01];
+    if (sup && (s.super.kind === 'elixir' || s.super.kind === 'encore')) return [0.01, 0.01];
     const see = (x: number, z: number, vx: number, vz: number, far: number) => { const d = Math.hypot(x - me.x, z - me.z) + far + (w.clearShot(me.x, me.z, x, z) || s.attack.kind === 'lob' ? 0 : 5); if (d < bd && d < R + 5) { bd = d; best = { x, z, vx, vz }; } };
     for (const u of w.units) if (u.team !== me.team && u.alive && w.visibleTo(u, me.team)) see(u.x, u.z, u.vx, u.vz, 0);
     for (const u of w.turrets) if (u.team !== me.team) see(u.x, u.z, 0, 0, 1.5);
-    // With nobody around, a tap in Last Gun breaks the nearest powder crate.
-    if (!best) for (const i of w.loot) if (w.tiles[i] === 'C') { const x = (i % MAP_W) + 0.5, z = Math.floor(i / MAP_W) + 0.5, d = Math.hypot(x - me.x, z - me.z); if (d < bd && d < R) { bd = d; best = { x, z, vx: 0, vz: 0 }; } }
     if (!best) return [Math.sin(me.face) * R * 0.7, Math.cos(me.face) * R * 0.7];
-    const q = best as { x: number; z: number; vx: number; vz: number }, a = s.attack, d = Math.hypot(q.x - me.x, q.z - me.z), tt = (a.kind === 'lob' ? a.time : d / a.speed) * 0.7; return [q.x + q.vx * tt - me.x, q.z + q.vz * tt - me.z];
+    const q = best as { x: number; z: number; vx: number; vz: number }, a = s.attack, d = Math.hypot(q.x - me.x, q.z - me.z), tt = (sup && s.super.kind === 'leap' ? s.super.time : a.kind === 'lob' ? a.time : a.kind === 'quake' ? 0 : d / a.speed) * 0.7; return [q.x + q.vx * tt - me.x, q.z + q.vz * tt - me.z];
   }
 
   frame(dt: number) {
@@ -83,10 +80,10 @@ export class Battle {
   }
 
   result(): Result {
-    const w = this.world, me = this.me, solo = this.mode === 'last', place = solo ? me.place || 1 : 0, win = w.over?.winner;
-    const res = solo ? (place <= 4 ? 1 : -1) : win === -1 || win === undefined ? 0 : win === me.team ? 1 : -1;
+    const w = this.world, me = this.me, win = w.over?.winner;
+    const res = win === -1 || win === undefined ? 0 : win === me.team ? 1 : -1;
     const star = w.units.slice().sort((a, b) => b.damage + b.healed + b.kills * 900 - (a.damage + a.healed + a.kills * 900))[0];
-    return { mode: this.mode, map: this.map, res, place, sec: Math.round(w.time), kills: me.kills, damage: Math.round(me.damage), picked: me.picked, supers: this.supers, seats: w.units.map((u, i) => ({ b: u.brawler, n: u.name, t: u.team, l: u.level, s: this.seats[i].skin ?? 0, star: u === star })) };
+    return { mode: this.mode, map: this.map, res, sec: Math.round(w.time), kills: me.kills, damage: Math.round(me.damage), picked: me.picked, supers: this.supers, seats: w.units.map((u, i) => ({ b: u.brawler, n: u.name, t: u.team, l: u.level, s: this.seats[i].skin ?? 0, star: u === star })) };
   }
   private close(res: number, text: string) {
     if (this.done) return; this.done = true; this.ended = 2.6; this.input.enabled = false; $('hud').classList.add('out'); const f = $('final'); f.className = res < 0 ? 't bad' : 't'; f.textContent = text; this.sound.mode = 'off'; this.say(res < 0 ? 'lose' : 'win');
@@ -95,9 +92,9 @@ export class Battle {
   react(evs: Ev[]) {
     const w = this.world, me = this.me, vol = (x: number, z: number) => Math.max(0, 1 - Math.hypot(x - me.x, z - me.z) / 17) ** 1.4;
     for (const e of evs) switch (e.t) {
-      case 'shot': { const k = e.kind; this.say(k === 'dynamite' || k === 'keg' || k === 'bottle' || k === 'elixir' ? 'throw' : k, vol(e.x, e.z) * (e.unit === me.id ? 1 : 0.65)); break; }
+      case 'shot': { const k = e.kind; this.say(k === 'dynamite' || k === 'keg' || k === 'bottle' || k === 'elixir' || k === 'storm' ? 'throw' : k, vol(e.x, e.z) * (e.unit === me.id ? 1 : 0.65)); break; }
       case 'hit': if (e.target === me.id) this.say('hurt', 0.9); else if (e.by === me.id) this.say('hit', 0.9); break;
-      case 'boom': this.say(e.kind === 'bottle' || e.kind === 'elixir' ? 'glass' : 'boom', vol(e.x, e.z)); break;
+      case 'boom': this.say(e.kind === 'bottle' || e.kind === 'elixir' ? 'glass' : e.kind === 'quake' || e.kind === 'slam' ? 'stomp' : e.kind === 'strike' || e.kind === 'storm' ? 'thunder' : 'boom', vol(e.x, e.z)); break;
       case 'break': this.say('break', vol(e.x, e.z) * 0.8); break;
       case 'heal': if (e.target === me.id) this.say('heal', 0.7); break;
       case 'pickup': this.say('pickup', e.unit === me.id ? 1 : vol(e.x, e.z) * 0.35); break;
@@ -108,14 +105,14 @@ export class Battle {
       case 'deflect': this.say('clang', vol(e.x, e.z)); break;
       case 'train': if (e.phase === 'warn') { this.say('bell'); this.say('whistle', 0.8); this.note(t('train')); } break;
       case 'hold': if (e.team !== -1) { this.say('horn'); this.note(t(e.team === me.team ? 'holdOurs' : 'holdTheirs')); } break;
-      case 'storm': this.say('smoke'); this.note(t('storm')); break;
+      case 'arc': this.say('zap', vol(e.x, e.z) * 0.6); break;
+      case 'leap': { const u = w.unit(e.unit)!; this.say('lasso', vol(u.x, u.z)); break; }
       case 'round': this.say('horn'); if (Math.max(...e.score) < 2) this.note(t('round', { n: e.score[0] + e.score[1] + 1 }), 2.2); break;
       case 'death': {
         const u = w.unit(e.unit)!; this.say('death', Math.max(0.35, vol(e.x, e.z))); if (u === me) this.buzz(90); else if (e.by === me.id) this.buzz(35);
-        if (this.mode === 'last' && u === me && !w.over) this.close((me.place || 8) <= 4 ? 1 : -1, t('place', { n: me.place || 8 }));
         break;
       }
-      case 'end': { if (this.mode === 'last') { if (me.alive) this.close(1, t('place', { n: 1 })); } else this.close(e.winner === me.team ? 1 : e.winner === -1 ? 0 : -1, t(e.winner === me.team ? 'victory' : e.winner === -1 ? 'draw' : 'defeat')); break; }
+      case 'end': this.close(e.winner === me.team ? 1 : e.winner === -1 ? 0 : -1, t(e.winner === me.team ? 'victory' : e.winner === -1 ? 'draw' : 'defeat')); break;
     }
   }
 
@@ -125,15 +122,14 @@ export class Battle {
     const sup = document.querySelector<HTMLElement>('.stick.super')!; sup.style.setProperty('--p', String(Math.round(me.charge * 100))); sup.classList.toggle('full', me.charge >= 1);
     if (this.done || this.training) return;
     if (!me.alive && me.respawn > 0 && this.mode !== 'knock') this.note(String(Math.ceil(me.respawn)), 0.2);
-    const left = Math.ceil(w.left), alive = w.units.filter((u) => u.alive).length, clock = `<span class="c">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>`; let h = '';
+    const left = Math.ceil(w.left), clock = `<span class="c">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>`; let h = '';
     if (this.mode === 'gold') {
       const n = w.hold ? Math.ceil(w.hold.left) : 0; if (n !== this.tickN) { this.tickN = n; if (n && n <= 10) this.say('tick', 0.8); }
       h = `${icon('gold')}<span class="a">${w.teamGold(0)}</span>${n ? `<span class="c hot ${w.hold!.team ? 'f' : ''}">${n}</span>` : clock}<span class="f">${w.teamGold(1)}</span>${icon('gold')}`;
     } else if (this.mode === 'knock') { const pip = (k: number, c: string) => [0, 1].map((i) => `<i class="${w.rounds[k] > i ? c : ''}"></i>`).join(''); h = pip(0, 'a') + clock + pip(1, 'f'); }
-    else if (this.mode === 'heist') { const pc = (k: number) => { const s = w.safeOf(k); return Math.max(0, Math.ceil(((s?.hp ?? 0) / (s?.maxHp ?? 1)) * 100)); }; h = `${icon('heist')}<span class="a">${pc(0)}%</span>${clock}<span class="f">${pc(1)}%</span>`; }
-    else h = `${icon('last')}<span>${alive}</span>`;
+    else { const pc = (k: number) => { const s = w.safeOf(k); return Math.max(0, Math.ceil(((s?.hp ?? 0) / (s?.maxHp ?? 1)) * 100)); }; h = `${icon('heist')}<span class="a">${pc(0)}%</span>${clock}<span class="f">${pc(1)}%</span>`; }
     if (h !== this.html) $('score').innerHTML = this.html = h;
-    this.sound.mode = w.hold || (this.mode !== 'last' && left < 20) || (this.mode === 'last' && alive <= 3) ? 'final' : 'battle';
+    this.sound.mode = w.hold || left < 20 ? 'final' : 'battle';
   }
   dispose() { this.input.dispose(); this.view.dispose(); $('hud').hidden = true; }
 }

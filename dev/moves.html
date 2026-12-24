@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf8><body style="margin:0;background:#cdb79b"><script type=module>
+// A strip of poses: every row is a fighter, every column a moment. ?mood=win|lose|run&ids=...&from=0&step=.35
+import * as THREE from 'three';
+import { brawlerGeometry } from '../src/models/library.ts';
+import { Character } from '../src/render/character.ts';
+import { skyEnv } from '../src/render/material.ts';
+const q=new URLSearchParams(location.search), W=innerWidth,H=innerHeight, r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); r.autoClear=false; document.body.append(r.domElement);
+const s=new THREE.Scene(); s.background=new THREE.Color('#cdb79b'); s.environment=skyEnv(r); s.environmentIntensity=.55; const sun=new THREE.DirectionalLight('#fff0d6',2.4); sun.position.set(-4,8,6); s.add(sun,new THREE.HemisphereLight('#cfe6ff','#d08a55',.9));
+const g=new THREE.Mesh(new THREE.PlaneGeometry(20,20),new THREE.MeshStandardMaterial({color:'#c9a880'})); g.rotation.x=-Math.PI/2; s.add(g);
+const ids=q.get('ids').split(','), cols=+(q.get('cols')||10), from=+(q.get('from')||0), step=+(q.get('step')||.3), mood=q.get('mood')||'win', yaw=+(q.get('yaw')||(mood==='run'?1.1:.2)), cam=new THREE.PerspectiveCamera(26,(W/cols)/(H/ids.length),.1,50); cam.position.set(0,1.5,5.4); cam.lookAt(0,.95,0); r.setScissorTest(true);
+for(const [j,id] of ids.entries()){ const c=new Character(id,await brawlerGeometry(id,.03),0); c.snap(yaw); s.add(c.root); const run=mood==='run', p={vx:run?Math.sin(yaw)*3:0,vz:run?Math.cos(yaw)*3:0,face:yaw,mood:run?'fight':mood}; let t=0;
+ const to=(x)=>{ while(t<x){ c.update(1/60,p); t+=1/60; } }; if(run) to(1);
+ for(let i=0;i<cols;i++){ to((run?1:0)+from+i*step); const w=W/cols,h=H/ids.length; r.setViewport(i*w,H-(j+1)*h,w,h); r.setScissor(i*w,H-(j+1)*h,w,h); r.render(s,cam); } s.remove(c.root); }
+window.ready=1;
+</script>
