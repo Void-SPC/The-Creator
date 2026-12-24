@@ -36,6 +36,7 @@ h1{font:400 clamp(38px,7.4vw,84px)/1 Kurale,Georgia,serif;margin:0;max-width:11e
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 #tools{position:fixed;top:calc(14px + var(--st));right:calc(14px + var(--sr));display:flex;gap:8px;z-index:6}
 #tools button{padding:0;width:46px;display:grid;place-items:center}#tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#tools #bLang{width:auto;padding:0 15px;font-size:14px}
+claude-share{--claude-color:#fff3df;--claude-background:rgba(24,27,56,.72);--claude-radius:23px;--claude-height:46px}
 #cap{position:fixed;left:0;right:0;bottom:calc(max(104px,15vh) + var(--sb));margin:auto;width:min(92vw,34em);text-align:center;font:400 clamp(20px,2.7vw,27px)/1.35 Kurale,Georgia,serif;text-shadow:0 2px 18px rgba(14,12,40,.95),0 0 4px rgba(14,12,40,.7);opacity:0;transition:opacity .7s;pointer-events:none;text-wrap:balance;z-index:3}#cap.on{opacity:1}
 #act{position:fixed;left:50%;bottom:calc(34px + var(--sb));transform:translateX(-50%);z-index:4;display:flex;gap:12px;justify-content:center;width:max-content;max-width:94vw;flex-wrap:wrap}
 #draw{position:fixed;inset:0;pointer-events:none;z-index:4;display:flex;flex-direction:column;justify-content:space-between;padding:calc(16px + var(--st)) 16px calc(16px + var(--sb))}
@@ -69,6 +70,7 @@ h1{font:400 clamp(38px,7.4vw,84px)/1 Kurale,Georgia,serif;margin:0;max-width:11e
   <button id="bInv"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z"/><path d="m3 7 9 7 9-7"/></svg></button>
   <button id="bSound"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path id="waves" d="M16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10"/><path id="nowaves" d="m17 10 4 4m0-4-4 4" style="display:none"/></svg></button>
   <button id="bLang"></button>
+  <claude-share></claude-share>
 </div>
 <div id="cap" class="k" role="status"></div>
 <div id="act"></div>
