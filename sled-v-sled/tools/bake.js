@@ -1,0 +1,5 @@
+'use strict';
+// node tools/bake.js <имя>  →  models/<имя>-hi.js и -lo.js;  sh tools/bake.sh собирает всё
+const { fs, path, mesh, pack } = require('./sculpt.js'), H = require('./heroes.js'), B = require('./beast.js');
+const HC = { ron: .0064, pel: .0062, yeti: .0056, baba: .0050 }, n = process.argv[2], parts = n === 'beast' ? { body: [B.beastBody, .0135, .029], head: [() => B.beastHead(false), .0082, .018], jaw: [() => B.beastHead(true), .0082, .018] } : n === 'ushanka' ? { hat: [H.hat, .0066, .014] } : { body: [H[n][0], .0105, .0225], head: [H[n][1], HC[n] || .0043, n === 'ron' || n === 'pel' ? .0135 : .0102] };
+for (const [i, q] of ['hi', 'lo'].entries()) { const o = {}; let t = 0; for (const k in parts) { const M = parts[k][0](), p = pack(mesh(M, parts[k][i + 1])); p.bones = M.bones; o[k] = p; t += p.t / 3; } fs.writeFileSync(path.join(__dirname, '../models', n + '-' + q + '.js'), '// Собрано tools/bake.js, руками не править\n(window.MODELS=window.MODELS||{})[' + JSON.stringify(n) + ']=' + JSON.stringify(o) + ';\n'); console.log(n, q, t, 'треугольников'); }
