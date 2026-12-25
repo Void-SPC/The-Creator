@@ -1,0 +1,53 @@
+'use strict';
+// Карта леса. Без картинки: её читают и правила (sim.js), и отрисовка (world.js). Одно зерно даёт всем игрокам один и тот же лес.
+const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
+const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }, dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+function rng(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const hash2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+function noise2(x, y) { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); return lerp(lerp(hash2(i, j), hash2(i + 1, j), f), lerp(hash2(i, j + 1), hash2(i + 1, j + 1), f), g); }
+const fbm = (x, y, o = 4) => { let s = 0, a = .5; for (let i = 0; i < o; i++) { s += a * (noise2(x, y) * 2 - 1); x = x * 2.03 + 17; y = y * 2.03 + 9; a *= .5; } return s; };
+
+// Товары: cat решает, какая новость двигает цену; t — сколько секунд держать кнопку; w — вес
+const ITEMS = {
+  openok: { n: 'Зимний опёнок', cat: 'mush', p: 9, w: .4, t: .35 }, vesh: { n: 'Вешенка', cat: 'mush', p: 15, w: .6, t: .45 }, chaga: { n: 'Чага', cat: 'mush', p: 30, w: 1, t: 1.1 }, noch: { n: 'Ночник', cat: 'mush', p: 60, w: .4, t: .5 },
+  coal: { n: 'Уголь', cat: 'ore', p: 16, w: 2 }, copper: { n: 'Медь', cat: 'ore', p: 34, w: 2.4 }, silver: { n: 'Серебро', cat: 'ore', p: 72, w: 2.8 }, gold: { n: 'Золото', cat: 'ore', p: 150, w: 3.4 },
+  bottle: { n: 'Бутылка', cat: 'junk', p: 6, w: .4, t: .3 }, boot: { n: 'Чужой ботинок', cat: 'junk', p: 12, w: .8, t: .3 }, watch: { n: 'Старые часы', cat: 'junk', p: 62, w: .3, t: .5 }, radio: { n: 'Радиола', cat: 'junk', p: 48, w: 3.5, t: .8 }, samovar: { n: 'Самовар', cat: 'junk', p: 95, w: 6, t: 1 }, pic: { n: 'Картина', cat: 'junk', p: 120, w: 5, t: 1 },
+  can1: { n: 'Фляга 1 л', cat: 'fuel', p: 5, w: .8, t: .4, l: 1 }, can5: { n: 'Канистра 5 л', cat: 'fuel', p: 22, w: 3.6, t: .5, l: 5 }, can10: { n: 'Канистра 10 л', cat: 'fuel', p: 42, w: 7, t: .7, l: 10 }, can20: { n: 'Канистра 20 л', cat: 'fuel', p: 80, w: 13, t: 1, l: 20 },
+};
+const PLACES = { mine: 'Каменоломня', lake: 'Озеро', gas: 'Заправка', hut: 'Дом лесника', camp: 'Пустой лагерь', tower: 'Вышка', wreck: 'Грузовик', glade: 'Грибная поляна' };
+const RAD = { mine: 9, lake: 11, gas: 6.5, hut: 6, camp: 6, tower: 4.5, wreck: 5, glade: 8 }, FAR = { mine: 45, lake: 37, gas: 56, hut: 42, camp: 33, tower: 58, wreck: 50, glade: 28 };
+const DOOR = { x: -.82, z: 1.9 }, BOX = { x: 4.6, z: 2.4 }, GEN = { x: -4.7, z: .9 }, LIGHT = 11.5; // точки у дома на колёсах
+
+function makeMap(seed) {
+  const R = rng(seed), M = { seed, R: 72, lm: [], trees: [], rocks: [], cols: [], grid: new Map() }, ks = Object.keys(PLACES); for (let i = ks.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1));[ks[i], ks[j]] = [ks[j], ks[i]]; } const off = R() * TAU;
+  ks.forEach((k, i) => { const a = off + (i + (R() - .5) * .35) / ks.length * TAU, d = FAR[k] + (R() - .5) * 6; M.lm.push({ k, x: Math.cos(a) * d, z: Math.sin(a) * d, r: RAD[k], yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) }); }); M.at = Object.fromEntries(M.lm.map(l => [l.k, l]));
+  const col = (x, z, r) => M.cols.push({ x, z, r }), local = (l, x, z) => ({ x: l.x + x * Math.cos(l.yaw) + z * Math.sin(l.yaw), z: l.z - x * Math.sin(l.yaw) + z * Math.cos(l.yaw) }); M.local = local;
+  for (let i = -2; i <= 2; i++) col(i * 1.05, -.05, 1.28); col(GEN.x, GEN.z - .2, .55); col(BOX.x, BOX.z - .25, .7);
+  { const l = M.at.hut; col(l.x, l.z, 2.6); } { const l = M.at.tower; col(l.x, l.z, 1.3); } { const l = M.at.wreck; for (const z of [-2.2, -.7, .8, 2.3]) { const p = local(l, 0, z); col(p.x, p.z, 1.25); } } { const l = M.at.gas; for (const x of [-1.3, 1.3]) { const p = local(l, x, .4); col(p.x, p.z, .6); } for (const x of [-2.2, 0, 2.2]) { const p = local(l, x, -3.4); col(p.x, p.z, 1.5); } } { const l = M.at.camp; for (const [x, z] of [[-2.4, -.8], [2.3, -1.4]]) { const p = local(l, x, z); col(p.x, p.z, 1.15); } }
+  // камни: в каменоломне густо, по лесу редко
+  for (let i = 0; i < 20; i++) for (let q = 0; q < 60; q++) { let x, z; if (i < 12) { const l = M.at.mine, a = i / 12 * TAU + R() * .3, d = i % 3 ? 6 + R() * 1.5 : 2.4 + R(); x = l.x + Math.cos(a) * d; z = l.z + Math.sin(a) * d; } else { const a = R() * TAU, d = 20 + R() * 46; x = Math.cos(a) * d; z = Math.sin(a) * d; if (M.lm.some(l => Math.hypot(x - l.x, z - l.z) < l.r + 2)) continue; } if (M.rocks.some(o => Math.hypot(o.x - x, o.z - z) < 2.3)) continue; const s = .8 + R() * .5; M.rocks.push({ x, z, s, yaw: R() * TAU }); col(x, z, s * .85); break; }
+  // лес: тропы от фургона к местам остаются чистыми
+  const path = (x, z) => { for (const l of M.lm) { const L = Math.hypot(l.x, l.z), t = clamp((x * l.x + z * l.z) / (L * L)), w = Math.sin(t * 9 + l.x) * 2.2 * t * (1 - t) * 4; if (Math.hypot(x - l.x * t + l.z / L * w, z - l.z * t - l.x / L * w) < 1.7) return true; } return false; }; M.path = path;
+  const cell = new Map(), key = (x, z) => Math.floor(x / 3) + ',' + Math.floor(z / 3), near = (x, z, m) => { const i = Math.floor(x / 3), j = Math.floor(z / 3); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const t of cell.get((i + a) + ',' + (j + b)) || []) if (Math.hypot(t.x - x, t.z - z) < m) return true; return false; };
+  for (let i = 0; i < 1500 && M.trees.length < 560; i++) { const a = R() * TAU, d = Math.sqrt(R()) * 80, x = Math.cos(a) * d, z = Math.sin(a) * d; if (d < 12.5 || near(x, z, 2.5) || M.lm.some(l => Math.hypot(x - l.x, z - l.z) < l.r + .8) || M.rocks.some(o => Math.hypot(x - o.x, z - o.z) < 2) || path(x, z)) continue; const t = { x, z, s: .62 + R() * .5, k: Math.floor(R() * 3), yaw: R() * TAU }; M.trees.push(t); const c = key(x, z); if (!cell.has(c)) cell.set(c, []); cell.get(c).push(t); if (d < 76) col(x, z, .34 * t.s + .08); }
+  for (const c of M.cols) { const n = Math.ceil((c.r + 1) / 4); const i = Math.floor(c.x / 4), j = Math.floor(c.z / 4); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const k = (i + a) * 1000 + j + b; if (!M.grid.has(k)) M.grid.set(k, []); M.grid.get(k).push(c); } }
+  M.ice = (x, z) => Math.hypot(x - M.at.lake.x, z - M.at.lake.z) < M.at.lake.r * .92;
+  M.h = (x, z) => { const d = Math.hypot(x, z); let k = smooth(9, 20, d); for (const l of M.lm) k = Math.min(k, .12 + .88 * smooth(l.r * .8, l.r + 9, Math.hypot(x - l.x, z - l.z))); const n = (noise2(x * .045 + 31, z * .045 + 7) - .35) * 3.4 + (noise2(x * .14, z * .14 + 50) - .5) * .7; return n * k + smooth(70, 92, d) * 9; };
+  M.collide = (o, r) => { for (const c of M.grid.get(Math.floor(o.x / 4) * 1000 + Math.floor(o.z / 4)) || []) { const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz), m = c.r + r; if (d < m && d > 1e-4) { o.x = c.x + dx / d * m; o.z = c.z + dz / d * m; } } const d = Math.hypot(o.x, o.z); if (d > M.R) { o.x *= M.R / d; o.z *= M.R / d; } return o; };
+  M.clear = (a, b) => { const L = dist(a, b), n = Math.ceil(L / 2); let hit = 0; const seen = new Set(); for (let i = 1; i < n; i++) { const x = lerp(a.x, b.x, i / n), z = lerp(a.z, b.z, i / n); for (const c of M.grid.get(Math.floor(x / 4) * 1000 + Math.floor(z / 4)) || []) { if (seen.has(c)) continue; seen.add(c); const t = clamp(((c.x - a.x) * (b.x - a.x) + (c.z - a.z) * (b.z - a.z)) / (L * L)); if (t > .02 && t < .97 && Math.hypot(a.x + (b.x - a.x) * t - c.x, a.z + (b.z - a.z) * t - c.z) < c.r * .8) hit++; } } return hit === 0; };
+  return M;
+}
+
+// Находки одного дня. Порядок одинаков у всех, поэтому по сети ходит только маска «взято»
+function makeLoot(M, day, k = 1) {
+  const R = rng(M.seed * 31 + day * 977), L = [], free = (x, z) => Math.hypot(x, z) < 68 && Math.hypot(x, z) > 9 && !M.ice(x, z) && !(M.grid.get(Math.floor(x / 4) * 1000 + Math.floor(z / 4)) || []).some(c => Math.hypot(c.x - x, c.z - z) < c.r + .35), put = (kind, f, x) => { for (let i = 0; i < 30; i++) { const p = f(); if (free(p.x, p.z) && !L.some(o => Math.hypot(o.x - p.x, o.z - p.z) < .9)) { L.push({ id: L.length, k: kind, x: p.x, z: p.z, yaw: R() * TAU, ...x }); return; } } };
+  const any = (a = 13, b = 66) => { const t = R() * TAU, d = Math.sqrt(lerp(a * a, b * b, R())); return { x: Math.cos(t) * d, z: Math.sin(t) * d }; }, at = (n, q = 1) => () => { const l = M.at[n], t = R() * TAU, d = Math.sqrt(R()) * l.r * q; return { x: l.x + Math.cos(t) * d, z: l.z + Math.sin(t) * d }; }, N = n => Math.max(1, Math.round(n * k)), pick = a => a[Math.floor(R() * a.length)];
+  for (let i = 0; i < N(7); i++) { const c = any(13, 58); const kind = R() < .6 ? 'openok' : 'vesh', n = 3 + Math.floor(R() * 3); for (let j = 0; j < n; j++) put(kind, () => ({ x: c.x + (R() - .5) * 3.4, z: c.z + (R() - .5) * 3.4 })); } for (let i = 0; i < N(11); i++) put(R() < .45 ? 'openok' : 'vesh', at('glade'));
+  for (let i = 0; i < N(9); i++) { const t = pick(M.trees.filter(t => Math.hypot(t.x, t.z) < 62)), a = R() * TAU; put('chaga', () => ({ x: t.x + Math.cos(a) * .62, z: t.z + Math.sin(a) * .62 })); }
+  for (let i = 0; i < N(9); i++) put(pick(['bottle', 'boot', 'bottle', 'boot', 'watch', 'radio']), any); for (let i = 0; i < N(5); i++) put(pick(['samovar', 'radio', 'watch', 'pic', 'boot']), at('hut', 1.1)); for (let i = 0; i < N(4); i++) put(pick(['radio', 'boot', 'bottle', 'watch']), at('camp')); for (let i = 0; i < N(2); i++) put(pick(['radio', 'pic', 'watch']), at('tower'));
+  for (let i = 0; i < N(3); i++) put(pick(['can10', 'can20', 'can5']), at('gas')); for (let i = 0; i < N(2); i++) put(pick(['can10', 'can5']), at('wreck')); put('can5', at('camp')); put(pick(['can1', 'can5']), () => any(12, 24)); for (let i = 0; i < N(5); i++) put(pick(['can1', 'can1', 'can5']), any);
+  for (let i = 0; i < N(15); i++) put('noch', i % 3 ? any : at('glade'), { night: 1 });
+  M.rocks.forEach((o, i) => { if (R() < Math.min(1, .72 * k)) { const q = R() * (i < 12 ? 1 : .8), kind = q < .38 ? 'coal' : q < .68 ? 'copper' : q < .90 ? 'silver' : 'gold'; L.push({ id: L.length, k: kind, x: o.x, z: o.z, rock: i, n: kind === 'gold' ? 1 : 2 + Math.floor(R() * 2) }); } }); return L;
+}
+if (typeof module !== 'undefined') module.exports = { TAU, clamp, lerp, smooth, damp, angDiff, dist, rng, hash2, noise2, fbm, ITEMS, PLACES, DOOR, BOX, GEN, LIGHT, makeMap, makeLoot };

@@ -1,0 +1,1 @@
+{ "name": "dolzhok", "version": "1.0.0", "private": true, "description": "Должок: онлайн-выживание с долгом на 1–3 игроков", "scripts": { "start": "node server.js" }, "engines": { "node": ">=14" } }
